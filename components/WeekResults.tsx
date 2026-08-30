@@ -1,0 +1,270 @@
+import type { Entry, Game, Pick, User } from "@prisma/client";
+import { formatKickoff, isGameLocked } from "@/lib/nfl";
+import { MatchupBadge } from "@/components/MatchupBadge";
+import { TeamLogo } from "@/components/TeamLogo";
+import { rankWeekEntries, scorePick, weekIsComplete } from "@/lib/scoring";
+
+type FullEntry = Entry & { user: User; picks: Pick[] };
+
+export function WeekResults({
+  games,
+  entries,
+  currentUserId,
+}: {
+  games: Game[];
+  entries: FullEntry[];
+  currentUserId: string;
+}) {
+  const now = new Date();
+  const ranked = rankWeekEntries(entries, games);
+  const complete = weekIsComplete(games);
+  const winnerTotal = ranked[0]?.total;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <section className="ticket-card overflow-x-auto rounded-xl border border-line bg-card">
+        <table className="w-full min-w-[28rem] text-left text-base">
+        <thead className="bg-paper text-forest">
+            <tr>
+              <th className="px-4 py-3 font-medium">#</th>
+              <th className="px-4 py-3 font-medium">Name</th>
+              <th className="px-4 py-3 font-medium">Points</th>
+              <th className="px-4 py-3 font-medium">Left</th>
+              <th className="px-4 py-3 font-medium">Sheet</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ranked.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                  No picks yet this week.
+                </td>
+              </tr>
+            ) : (
+              ranked.map((row, index) => {
+                const leading = complete && row.total === winnerTotal && ranked.length > 0;
+                return (
+                  <tr
+                    key={row.userId}
+                    className={`border-t border-line ${row.userId === currentUserId ? "bg-gold/10" : ""}`}
+                  >
+                    <td className="px-4 py-3 tabular-nums">{index + 1}</td>
+                    <td className="px-4 py-3 font-medium">
+                      {row.name}
+                      {leading ? (
+                        <span className="ml-2 text-sm font-normal text-gold">Winner</span>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">{row.total}</td>
+                    <td className="px-4 py-3 tabular-nums text-muted">{row.remaining}</td>
+                    <td className="px-4 py-3 text-muted">
+                      {row.submitted ? "In" : `${row.pickCount} saved`}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="font-serif text-xl text-white">Games</h2>
+        {games.map((game) => (
+          <GameResultCard
+            key={game.id}
+            game={game}
+            entries={entries}
+            locked={isGameLocked(game.kickoff, game.status, now)}
+            currentUserId={currentUserId}
+          />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function GameResultCard({
+  game,
+  entries,
+  locked,
+  currentUserId,
+}: {
+  game: Game;
+  entries: FullEntry[];
+  locked: boolean;
+  currentUserId: string;
+}) {
+  const picks = entries
+    .map((entry) => {
+      const pick = entry.picks.find((p) => p.gameId === game.id);
+      if (!pick) return null;
+      const scored = scorePick(pick, game);
+      return { entry, pick, scored };
+    })
+    .filter((row) => row !== null)
+    .sort((a, b) => b.pick.confidence - a.pick.confidence);
+
+  const vs = game.neutralSite ? "vs" : "@";
+  const hasScore = game.homeScore !== null && game.awayScore !== null;
+  const awayWon = game.winnerAbbrev === game.awayAbbrev;
+  const homeWon = game.winnerAbbrev === game.homeAbbrev;
+
+  return (
+    <article className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <h3 className="min-w-0 flex-1 text-lg font-medium">
+          <span className="sr-only">
+            {game.awayAbbrev}
+            {hasScore ? ` ${game.awayScore}` : ""} {vs} {game.homeAbbrev}
+            {hasScore ? ` ${game.homeScore}` : ""}
+            {game.status === "post" && !game.winnerAbbrev ? " Tie" : ""}
+          </span>
+          <span className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+            <ResultTeam
+              align="away"
+              abbrev={game.awayAbbrev}
+              name={game.awayName}
+              logo={game.awayLogo}
+              record={game.awayRecord}
+              score={game.awayScore}
+              won={awayWon}
+            />
+            <span className="px-1 text-sm font-medium text-muted">{vs}</span>
+            <ResultTeam
+              align="home"
+              abbrev={game.homeAbbrev}
+              name={game.homeName}
+              logo={game.homeLogo}
+              record={game.homeRecord}
+              score={game.homeScore}
+              won={homeWon}
+            />
+          </span>
+          <span className="mt-2 flex flex-wrap items-center gap-2">
+            <MatchupBadge
+              homeAbbrev={game.homeAbbrev}
+              awayAbbrev={game.awayAbbrev}
+              neutralSite={game.neutralSite}
+              venueName={game.venueName}
+              venueCity={game.venueCity}
+              venueCountry={game.venueCountry}
+            />
+            {game.status === "post" && !game.winnerAbbrev ? (
+              <span className="text-sm font-normal text-muted">Tie</span>
+            ) : null}
+          </span>
+        </h3>
+        <span className="text-sm text-muted">
+          {formatKickoff(game.kickoff)}
+          {game.status === "in" ? " · Live" : game.status === "post" ? " · Final" : ""}
+        </span>
+      </div>
+      {!locked ? (
+        <p className="text-base text-muted">Picks stay hidden until kickoff.</p>
+      ) : picks.length === 0 ? (
+        <p className="text-base text-muted">No picks for this game.</p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-base">
+          {picks.map(({ entry, pick, scored }) => {
+            const pickedHome = pick.teamAbbrev === game.homeAbbrev;
+            return (
+              <li
+                key={entry.id}
+                className={`flex items-center justify-between gap-2 rounded-md px-2 py-2 ${
+                  entry.userId === currentUserId ? "bg-gold/10" : ""
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="w-16 shrink-0 font-medium">{entry.user.name}</span>
+                  <TeamLogo
+                    src={pickedHome ? game.homeLogo : game.awayLogo}
+                    abbrev={pick.teamAbbrev}
+                    size="sm"
+                  />
+                  <span className="text-muted">
+                    {pick.teamAbbrev} · {pick.confidence}
+                  </span>
+                </span>
+                <span
+                  className={
+                    scored.final
+                      ? scored.correct
+                        ? "tabular-nums text-win"
+                        : "tabular-nums text-loss"
+                      : "tabular-nums text-muted"
+                  }
+                >
+                  {scored.final
+                    ? scored.correct
+                      ? `+${scored.points}`
+                      : `-${pick.confidence}`
+                    : "—"}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+function ResultTeam({
+  align,
+  abbrev,
+  name,
+  logo,
+  record,
+  score,
+  won,
+}: {
+  align: "away" | "home";
+  abbrev: string;
+  name: string;
+  logo: string | null;
+  record: string | null;
+  score: number | null;
+  won: boolean;
+}) {
+  const faded = score !== null && !won;
+  const identity = (
+    <>
+      <TeamLogo src={logo} abbrev={abbrev} size="lg" />
+      <span className={`min-w-0 ${align === "away" ? "text-right" : "text-left"}`}>
+        <span className="block text-base font-semibold leading-tight">{abbrev}</span>
+        <span className="block truncate text-sm text-muted">{record ?? name}</span>
+      </span>
+    </>
+  );
+  const points =
+    score !== null ? (
+      <span
+        className={`w-10 text-center text-3xl font-semibold tabular-nums leading-none ${
+          faded ? "text-muted" : "text-forest"
+        }`}
+      >
+        {score}
+      </span>
+    ) : null;
+
+  return (
+    <span
+      className={`flex min-w-0 items-center gap-2 ${
+        align === "away" ? "justify-end" : "justify-start"
+      }`}
+    >
+      {align === "away" ? (
+        <>
+          {identity}
+          {points}
+        </>
+      ) : (
+        <>
+          {points}
+          {identity}
+        </>
+      )}
+    </span>
+  );
+}

@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  pinHash   String
+  role      String   @default("member")
+  createdAt DateTime @default(now())
+
+  entries        Entry[]
+  invitesCreated Invite[] @relation("CreatedInvites")
+  claimedInvite  Invite?  @relation("ClaimedInvite")
+  pinResetInvites Invite[] @relation("PinResetInvites")
+}
+
+model Invite {
+  id          String    @id @default(cuid())
+  token       String    @unique
+  name        String
+  expiresAt   DateTime
+  claimedAt   DateTime?
+  claimedById  String?   @unique
+  createdById  String?
+  resetsUserId String?
+  createdAt    DateTime  @default(now())
+
+  claimedBy  User? @relation("ClaimedInvite", fields: [claimedById], references: [id])
+  createdBy  User? @relation("CreatedInvites", fields: [createdById], references: [id])
+  resetsUser User? @relation("PinResetInvites", fields: [resetsUserId], references: [id])
+}
+
+model Week {
+  id           String    @id @default(cuid())
+  seasonYear   Int
+  weekNumber   Int
+  seasonType   Int       @default(2)
+  lastSyncedAt DateTime?
+
+  games   Game[]
+  entries Entry[]
+
+  @@unique([seasonYear, weekNumber, seasonType])
+}
+
+model Game {
+  id           String    @id @default(cuid())
+  weekId       String
+  espnEventId  String    @unique
+  kickoff      DateTime
+  status       String
+  homeName     String
+  homeAbbrev   String
+  awayName     String
+  awayAbbrev   String
+  homeLogo     String?
+  awayLogo     String?
+  homeRecord   String?
+  awayRecord   String?
+  homeScore    Int?
+  awayScore    Int?
+  winnerAbbrev String?
+  neutralSite  Boolean  @default(false)
+  venueName    String?
+  venueCity    String?
+  venueCountry String?
+
+  week  Week   @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  picks Pick[]
+}
+
+model Entry {
+  id          String    @id @default(cuid())
+  userId      String
+  weekId      String
+  submittedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  week  Week   @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  picks Pick[]
+
+  @@unique([userId, weekId])
+}
+
+model AuthThrottle {
+  key         String    @id
+  failures    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+model Pick {
+  id         String @id @default(cuid())
+  entryId    String
+  gameId     String
+  teamAbbrev String
+  confidence Int
+
+  entry Entry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  game  Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, gameId])
+  @@unique([entryId, confidence])
+}

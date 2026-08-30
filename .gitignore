@@ -1,8 +1,6 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
+# Dependencies
+node_modules/
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -10,32 +8,56 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
+# Secrets and local environment (never commit these)
+.env
+.env.*
+!.env.example
 *.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
 
-# debug
+# Databases — names, PIN hashes, invite tokens, and picks live here
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
+
+# Next.js / build
+.next/
+next-env.d.ts
+out/
+build/
+dist/
+.turbo/
+*.tsbuildinfo
+
+# Logs and debug
+logs/
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# Test and coverage
+coverage/
+.nyc_output/
 
-# vercel
+# Hosting / local tooling
 .vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+.railway
+.netlify
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

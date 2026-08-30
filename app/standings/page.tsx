@@ -1,0 +1,54 @@
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
+import { seasonPointPath, seasonStandings } from "@/lib/scoring";
+import { listSeasonYears, parseWeekQuery, resolveSeasonYear } from "@/lib/weeks";
+import { Nav } from "@/components/Nav";
+import { SeasonPicker } from "@/components/SeasonPicker";
+import { StandingsChart } from "@/components/StandingsChart";
+import { StandingsTable } from "@/components/StandingsTable";
+
+export default async function StandingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ year?: string }>;
+}) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+
+  const query = await searchParams;
+  const requested = parseWeekQuery(query).year;
+  const year = await resolveSeasonYear(requested);
+  const years = await listSeasonYears(year);
+
+  const [users, weeks] = await Promise.all([
+    prisma.user.findMany({ orderBy: { name: "asc" } }),
+    prisma.week.findMany({
+      where: { seasonYear: year, seasonType: 2 },
+      include: {
+        games: true,
+        entries: { include: { user: true, picks: true } },
+      },
+      orderBy: { weekNumber: "asc" },
+    }),
+  ]);
+
+  const rows = seasonStandings(users, weeks);
+  const pointPath = seasonPointPath(users, weeks);
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <Nav name={user.name ?? "Family"} role={user.role} seasonYear={year} />
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+        <SeasonPicker years={years} year={year} hrefFor={(option) => `/standings?year=${option}`} />
+        <h1 className="mb-2 font-serif text-3xl text-white sm:text-4xl">{year} season standings</h1>
+        <p className="mb-6 text-white/85">
+          Total confidence points across the {year} regular season. Weekly wins go to whoever
+          is first when every game that week is final (ties share the win).
+        </p>
+        <StandingsTable rows={rows} />
+        <StandingsChart path={pointPath} />
+      </main>
+    </div>
+  );
+}

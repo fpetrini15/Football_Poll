@@ -1,26 +1,168 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --turf: #57986a;
+  --turf-2: #63a476;
+  --paper: #f3ead7;
+  --paper-dark: #e7d9bc;
+  --card: #fffaf0;
+  --ink: #1b2416;
+  --muted: #5c6754;
+  --forest: #1c3a2a;
+  --forest-2: #274a37;
+  --gold: #c9a227;
+  --gold-2: #e0c56a;
+  --win: #2d6a4f;
+  --loss: #9b3d3d;
+  --line: #d4c6a6;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-turf: var(--turf);
+  --color-turf-2: var(--turf-2);
+  --color-paper: var(--paper);
+  --color-paper-dark: var(--paper-dark);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-forest: var(--forest);
+  --color-forest-2: var(--forest-2);
+  --color-gold: var(--gold);
+  --color-gold-2: var(--gold-2);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+  --color-line: var(--line);
+  --font-sans: var(--font-outfit);
+  --font-serif: var(--font-newsreader);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  font-size: 18px;
+}
+
+html,
+body {
+  background: var(--turf);
+  color: var(--ink);
+  min-height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  background-color: var(--turf);
+  background-image:
+    radial-gradient(ellipse 80% 36% at 50% 0%, rgba(201, 162, 39, 0.14), transparent 55%),
+    linear-gradient(180deg, var(--turf-2), var(--turf) 45%, #4d8a5e);
+}
+
+.field-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.28) 0 3px,
+      transparent 3px,
+      transparent calc(100% - 3px),
+      rgba(255, 255, 255, 0.28) calc(100% - 3px)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(50% - 1px),
+      rgba(255, 255, 255, 0.16) calc(50% - 1px) calc(50% + 1px),
+      transparent calc(50% + 1px) 100%
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(100% - 3px),
+      rgba(255, 255, 255, 0.38) calc(100% - 3px) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 2px),
+      rgba(255, 255, 255, 0.55) calc(50% - 2px) calc(50% + 2px),
+      transparent calc(50% + 2px)
+    );
+  background-size:
+    100% 100%,
+    100% calc(100% / 12),
+    100% calc(100% / 12),
+    100% 100%;
+  background-repeat: no-repeat, repeat-y, repeat-y, no-repeat;
+}
+
+.field-yard-num {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 clamp(0.85rem, 3.2vw, 2.75rem);
+  transform: translateY(-50%);
+  font-family: var(--font-serif), ui-serif, Georgia, serif;
+  font-size: clamp(1.65rem, 3.6vw, 2.85rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(28, 58, 42, 0.35);
+}
+
+.field-yard-left,
+.field-yard-right {
+  display: inline-block;
+}
+
+.field-yard-left {
+  transform: rotate(-90deg);
+}
+
+.field-yard-right {
+  transform: rotate(90deg);
+}
+
+.field-bar {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent 42%),
+    repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 27px,
+      rgba(28, 58, 42, 0.1) 27px,
+      rgba(28, 58, 42, 0.1) 28px
+    );
+}
+
+.ticket-card,
+.bg-card {
+  color: var(--ink);
+}
+
+.ticket-card {
+  box-shadow:
+    0 1px 0 rgba(255, 250, 240, 0.8) inset,
+    0 10px 24px -18px rgba(28, 36, 22, 0.55);
+}
+
+.font-serif {
+  font-family: var(--font-serif), ui-serif, Georgia, serif;
+}
+
+input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+button,
+[type="button"],
+[type="submit"] {
+  min-height: 2.75rem;
 }
