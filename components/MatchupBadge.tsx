@@ -12,7 +12,7 @@ function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-sm font-semibold tracking-wide ${className}`}
+      className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold tracking-wide sm:px-2.5 sm:py-1 sm:text-sm ${className}`}
       title={title}
     >
       {children}

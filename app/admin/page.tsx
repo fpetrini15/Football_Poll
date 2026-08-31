@@ -72,9 +72,9 @@ export default async function AdminPage() {
   return (
     <div className="flex min-h-full flex-col">
       <Nav name={user.name ?? "Family"} role={user.role} />
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-3 py-5 sm:px-4 sm:py-8">
         <div>
-          <h1 className="font-serif text-3xl text-white">Commissioner</h1>
+          <h1 className="font-serif text-2xl text-white sm:text-3xl">Commissioner</h1>
           <p className="mt-1 text-base text-white/85">
             Invite people, load the week’s games, and refresh scores after kickoff.
           </p>

@@ -28,21 +28,25 @@ export function WeekPager({
       ? { seasonYear: year, weekNumber: week + 1, seasonType }
       : null;
   const btn =
-    "rounded-md border border-line bg-card px-4 py-2 text-base hover:border-gold";
+    "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-line bg-card px-2 text-base hover:border-gold sm:min-w-0 sm:px-4";
 
   return (
-    <div className="mb-6 flex items-center justify-between gap-3">
+    <div className="mb-4 flex items-center justify-between gap-2 sm:mb-6 sm:gap-3">
       {prev ? (
         <Link
           className={btn}
           href={`${path}?${weekSearch(prev.seasonYear, prev.weekNumber, prev.seasonType)}`}
         >
-          ← {shortWeekLabel(prev)}
+          <span className="sm:hidden" aria-hidden>
+            ←
+          </span>
+          <span className="sr-only sm:hidden">Previous, {shortWeekLabel(prev)}</span>
+          <span className="hidden sm:inline">← {shortWeekLabel(prev)}</span>
         </Link>
       ) : (
-        <span />
+        <span className="min-w-11 shrink-0" />
       )}
-      <h1 className="font-serif text-center text-3xl leading-tight text-white sm:text-4xl">
+      <h1 className="min-w-0 flex-1 font-serif text-center text-2xl leading-tight text-white sm:text-3xl md:text-4xl">
         <span className="block">{year}</span>
         <span className="block">{weekTitle}</span>
       </h1>
@@ -51,10 +55,14 @@ export function WeekPager({
           className={btn}
           href={`${path}?${weekSearch(next.seasonYear, next.weekNumber, next.seasonType)}`}
         >
-          {shortWeekLabel(next)} →
+          <span className="sm:hidden" aria-hidden>
+            →
+          </span>
+          <span className="sr-only sm:hidden">Next, {shortWeekLabel(next)}</span>
+          <span className="hidden sm:inline">{shortWeekLabel(next)} →</span>
         </Link>
       ) : (
-        <span />
+        <span className="min-w-11 shrink-0" />
       )}
     </div>
   );

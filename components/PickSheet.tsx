@@ -138,11 +138,11 @@ export function PickSheet({
           return (
             <li
               key={game.id}
-              className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-4 sm:p-5"
+              className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-3 sm:p-5"
             >
-              <div className="mb-3 flex items-center justify-between gap-2 text-sm text-muted">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span>{formatKickoff(game.kickoff)}</span>
+              <div className="mb-3 flex items-start justify-between gap-2 text-sm text-muted">
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="shrink-0">{formatKickoff(game.kickoff)}</span>
                   <MatchupBadge
                     homeAbbrev={game.homeAbbrev}
                     awayAbbrev={game.awayAbbrev}
@@ -152,7 +152,7 @@ export function PickSheet({
                     venueCountry={game.venueCountry}
                   />
                 </span>
-                <span>
+                <span className="shrink-0">
                   {locked
                     ? game.status === "post"
                       ? "Final"
@@ -163,7 +163,7 @@ export function PickSheet({
                 </span>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="grid flex-1 grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div className="grid min-w-0 flex-1 grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
                   <TeamButton
                     name={game.awayName}
                     abbrev={game.awayAbbrev}
@@ -186,7 +186,7 @@ export function PickSheet({
                     onClick={() => setTeam(game.id, game.homeAbbrev, locked)}
                   />
                 </div>
-                <label className="flex items-center gap-2 text-base sm:w-40">
+                <label className="flex min-w-0 items-center gap-2 text-base sm:w-40">
                   <span className="text-muted">Pts</span>
                   <select
                     disabled={locked}
@@ -213,12 +213,12 @@ export function PickSheet({
       {error ? <p className="text-base text-loss">{error}</p> : null}
       {message ? <p className="text-base text-gold-2">{message}</p> : null}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <button
           type="button"
           disabled={pending}
           onClick={() => persist(false)}
-          className="rounded-md border-2 border-line bg-card px-5 py-3 text-lg font-medium text-forest hover:border-gold disabled:opacity-60"
+          className="w-full rounded-md border-2 border-line bg-card px-5 py-3 text-lg font-medium text-forest hover:border-gold disabled:opacity-60 sm:w-auto"
         >
           Save draft
         </button>
@@ -226,7 +226,7 @@ export function PickSheet({
           type="button"
           disabled={pending || !complete}
           onClick={() => persist(true)}
-          className="rounded-md bg-paper px-5 py-3 text-lg font-medium text-forest hover:bg-paper-dark disabled:opacity-60"
+          className="w-full rounded-md bg-paper px-5 py-3 text-lg font-medium text-forest hover:bg-paper-dark disabled:opacity-60 sm:w-auto"
         >
           {pending ? "Saving…" : "Submit sheet"}
         </button>
@@ -257,19 +257,19 @@ function TeamButton({
       type="button"
       disabled={locked}
       onClick={onClick}
-      className={`flex min-h-16 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition ${
+      className={`flex min-h-12 min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left transition sm:min-h-16 sm:gap-2.5 sm:px-3 sm:py-2.5 ${
         selected
           ? "border-gold bg-gold/15 ring-2 ring-gold"
           : "border-line bg-white hover:border-forest/40"
       } disabled:cursor-not-allowed`}
     >
-      <TeamLogo src={logo} abbrev={abbrev} />
+      <TeamLogo src={logo} abbrev={abbrev} size="sm" />
       <span className="flex min-w-0 flex-col">
         <span className="flex items-baseline gap-1.5 leading-tight">
-          <span className="text-base font-semibold">{abbrev}</span>
-          {record ? <span className="text-sm tabular-nums text-muted">{record}</span> : null}
+          <span className="text-sm font-semibold sm:text-base">{abbrev}</span>
+          {record ? <span className="text-xs tabular-nums text-muted sm:text-sm">{record}</span> : null}
         </span>
-        <span className="truncate text-sm text-muted">{name}</span>
+        <span className="hidden truncate text-sm text-muted sm:block">{name}</span>
       </span>
     </button>
   );

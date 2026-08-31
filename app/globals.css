@@ -37,7 +37,14 @@
 }
 
 html {
-  font-size: 18px;
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (min-width: 640px) {
+  html {
+    font-size: 18px;
+  }
 }
 
 html,
@@ -45,12 +52,15 @@ body {
   background: var(--turf);
   color: var(--ink);
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-size: 1rem;
   line-height: 1.5;
+  padding-bottom: env(safe-area-inset-bottom);
   background-color: var(--turf);
   background-image:
     radial-gradient(ellipse 80% 36% at 50% 0%, rgba(201, 162, 39, 0.14), transparent 55%),
@@ -105,7 +115,7 @@ body {
   padding: 0 clamp(0.85rem, 3.2vw, 2.75rem);
   transform: translateY(-50%);
   font-family: var(--font-serif), ui-serif, Georgia, serif;
-  font-size: clamp(1.65rem, 3.6vw, 2.85rem);
+  font-size: clamp(1.1rem, 3.2vw, 2.85rem);
   font-weight: 600;
   letter-spacing: 0.08em;
   line-height: 1;

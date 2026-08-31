@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Newsreader, Outfit } from "next/font/google";
 import { FieldBackdrop } from "@/components/FieldBackdrop";
 import { UnsavedChangesProvider } from "@/components/UnsavedChanges";
@@ -15,6 +15,13 @@ const outfit = Outfit({
   variable: "--font-outfit",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#57986a",
+};
 
 export const metadata: Metadata = {
   title: "Family NFL Poll",

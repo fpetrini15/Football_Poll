@@ -13,7 +13,7 @@ export function CopyLink({ url }: { url: string }) {
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <code className="block flex-1 truncate rounded-md bg-paper-dark px-3 py-2 text-sm">
+      <code className="block min-w-0 flex-1 break-all rounded-md bg-paper-dark px-3 py-2 text-sm">
         {url}
       </code>
       <button

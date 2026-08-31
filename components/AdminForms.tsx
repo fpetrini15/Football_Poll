@@ -34,7 +34,7 @@ export function InviteForm({ origin }: { origin: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-forest px-5 py-3 text-base text-white hover:bg-forest-2 disabled:opacity-60"
+          className="w-full rounded-md bg-forest px-5 py-3 text-base text-white hover:bg-forest-2 disabled:opacity-60 sm:w-auto"
         >
           {pending ? "Creating…" : "Create invite"}
         </button>
@@ -81,14 +81,14 @@ export function SyncWeekForm({
         The current week loads itself from ESPN when someone opens Picks. Use this to pull a
         specific past or upcoming week, or to force a refresh.
       </p>
-      <form action={action} className="flex flex-wrap items-end gap-3">
+      <form action={action} className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">
         <label className="text-base">
           Year
           <input
             name="year"
             type="number"
             defaultValue={defaultYear}
-            className="mt-1 block w-28 rounded-md border border-line bg-white px-3 py-3 text-lg"
+            className="mt-1 block w-full rounded-md border border-line bg-white px-3 py-3 text-lg sm:w-28"
           />
         </label>
         <label className="text-base">
@@ -99,15 +99,15 @@ export function SyncWeekForm({
             min={1}
             max={23}
             defaultValue={defaultWeek}
-            className="mt-1 block w-24 rounded-md border border-line bg-white px-3 py-3 text-lg"
+            className="mt-1 block w-full rounded-md border border-line bg-white px-3 py-3 text-lg sm:w-24"
           />
         </label>
-        <label className="text-base">
+        <label className="col-span-2 text-base sm:col-span-1">
           Season
           <select
             name="seasonType"
             defaultValue={String(defaultType)}
-            className="mt-1 block rounded-md border border-line bg-white px-3 py-3 text-lg"
+            className="mt-1 block w-full rounded-md border border-line bg-white px-3 py-3 text-lg sm:w-auto"
           >
             <option value="2">Regular</option>
             <option value="1">Preseason</option>
@@ -117,7 +117,7 @@ export function SyncWeekForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-forest px-5 py-3 text-base text-white hover:bg-forest-2 disabled:opacity-60"
+          className="col-span-2 rounded-md bg-forest px-5 py-3 text-base text-white hover:bg-forest-2 disabled:opacity-60 sm:col-span-1"
         >
           {pending ? "Loading…" : "Sync week"}
         </button>

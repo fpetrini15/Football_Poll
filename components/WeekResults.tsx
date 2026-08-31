@@ -23,20 +23,20 @@ export function WeekResults({
   return (
     <div className="flex flex-col gap-8">
       <section className="ticket-card overflow-x-auto rounded-xl border border-line bg-card">
-        <table className="w-full min-w-[28rem] text-left text-base">
+        <table className="w-full text-left text-sm sm:min-w-[28rem] sm:text-base">
         <thead className="bg-paper text-forest">
             <tr>
-              <th className="px-4 py-3 font-medium">#</th>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Points</th>
-              <th className="px-4 py-3 font-medium">Left</th>
-              <th className="px-4 py-3 font-medium">Sheet</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">#</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Name</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Pts</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Left</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Sheet</th>
             </tr>
           </thead>
           <tbody>
             {ranked.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                <td colSpan={5} className="px-2 py-6 text-center text-muted sm:px-4">
                   No picks yet this week.
                 </td>
               </tr>
@@ -48,16 +48,16 @@ export function WeekResults({
                     key={row.userId}
                     className={`border-t border-line ${row.userId === currentUserId ? "bg-gold/10" : ""}`}
                   >
-                    <td className="px-4 py-3 tabular-nums">{index + 1}</td>
-                    <td className="px-4 py-3 font-medium">
+                    <td className="px-2 py-2 tabular-nums sm:px-4 sm:py-3">{index + 1}</td>
+                    <td className="max-w-[8rem] truncate px-2 py-2 font-medium sm:max-w-none sm:px-4 sm:py-3">
                       {row.name}
                       {leading ? (
                         <span className="ml-2 text-sm font-normal text-gold">Winner</span>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3 tabular-nums">{row.total}</td>
-                    <td className="px-4 py-3 tabular-nums text-muted">{row.remaining}</td>
-                    <td className="px-4 py-3 text-muted">
+                    <td className="px-2 py-2 tabular-nums sm:px-4 sm:py-3">{row.total}</td>
+                    <td className="px-2 py-2 tabular-nums text-muted sm:px-4 sm:py-3">{row.remaining}</td>
+                    <td className="px-2 py-2 text-muted sm:px-4 sm:py-3">
                       {row.submitted ? "In" : `${row.pickCount} saved`}
                     </td>
                   </tr>
@@ -111,7 +111,7 @@ function GameResultCard({
   const homeWon = game.winnerAbbrev === game.homeAbbrev;
 
   return (
-    <article className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-5">
+    <article className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-3 sm:p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <h3 className="min-w-0 flex-1 text-lg font-medium">
           <span className="sr-only">
@@ -120,7 +120,7 @@ function GameResultCard({
             {hasScore ? ` ${game.homeScore}` : ""}
             {game.status === "post" && !game.winnerAbbrev ? " Tie" : ""}
           </span>
-          <span className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+          <span className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-3">
             <ResultTeam
               align="away"
               abbrev={game.awayAbbrev}
@@ -176,7 +176,9 @@ function GameResultCard({
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="w-16 shrink-0 font-medium">{entry.user.name}</span>
+                  <span className="min-w-0 max-w-[7.5rem] truncate font-medium sm:max-w-[10rem]">
+                    {entry.user.name}
+                  </span>
                   <TeamLogo
                     src={pickedHome ? game.homeLogo : game.awayLogo}
                     abbrev={pick.teamAbbrev}
@@ -230,17 +232,17 @@ function ResultTeam({
   const faded = score !== null && !won;
   const identity = (
     <>
-      <TeamLogo src={logo} abbrev={abbrev} size="lg" />
+      <TeamLogo src={logo} abbrev={abbrev} size="md" />
       <span className={`min-w-0 ${align === "away" ? "text-right" : "text-left"}`}>
-        <span className="block text-base font-semibold leading-tight">{abbrev}</span>
-        <span className="block truncate text-sm text-muted">{record ?? name}</span>
+        <span className="block text-sm font-semibold leading-tight sm:text-base">{abbrev}</span>
+        <span className="hidden truncate text-sm text-muted sm:block">{record ?? name}</span>
       </span>
     </>
   );
   const points =
     score !== null ? (
       <span
-        className={`w-10 text-center text-3xl font-semibold tabular-nums leading-none ${
+        className={`w-8 text-center text-2xl font-semibold tabular-nums leading-none sm:w-10 sm:text-3xl ${
           faded ? "text-muted" : "text-forest"
         }`}
       >
@@ -250,7 +252,7 @@ function ResultTeam({
 
   return (
     <span
-      className={`flex min-w-0 items-center gap-2 ${
+      className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${
         align === "away" ? "justify-end" : "justify-start"
       }`}
     >

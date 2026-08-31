@@ -38,8 +38,8 @@ function NavTab({ href, children }: { href: string; children: string }) {
       aria-current={active ? "page" : undefined}
       className={
         active
-          ? "relative rounded-md px-3.5 py-2 text-base font-semibold text-forest"
-          : "relative rounded-md px-3.5 py-2 text-base text-forest/85 hover:bg-forest/10 hover:text-forest"
+          ? "relative flex min-h-11 flex-1 items-center justify-center px-1.5 py-2 text-sm font-semibold text-forest sm:px-3.5 sm:text-base"
+          : "relative flex min-h-11 flex-1 items-center justify-center px-1.5 py-2 text-sm text-forest/85 hover:bg-forest/10 hover:text-forest sm:px-3.5 sm:text-base"
       }
     >
       <span className="relative inline-block">
@@ -63,29 +63,38 @@ export function Nav({
   const yearQuery = seasonYear ? `?year=${seasonYear}` : "";
 
   return (
-    <header className="field-bar sticky top-0 z-20 border-b-4 border-gold text-forest shadow-md">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-        <Link href="/" className="flex items-center gap-3 font-serif text-2xl tracking-tight">
-          <FootballMark className="h-11 w-11 shrink-0" />
-          Family NFL Poll
-        </Link>
-        <nav className="flex flex-wrap items-center gap-1">
+    <header className="field-bar sticky top-0 z-20 border-b-4 border-gold pt-[env(safe-area-inset-top)] text-forest shadow-md">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3.5">
+          <Link
+            href="/"
+            className="flex min-w-0 items-center gap-2 font-serif text-xl tracking-tight sm:gap-3 sm:text-2xl"
+          >
+            <FootballMark className="h-8 w-8 shrink-0 sm:h-11 sm:w-11" />
+            <span className="truncate">Family NFL Poll</span>
+          </Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="hidden max-w-36 truncate text-base text-forest/65 sm:inline">
+              {name}
+            </span>
+            <button
+              type="button"
+              className="rounded-md px-2.5 py-2 text-sm text-forest/80 hover:bg-forest/10 hover:text-forest sm:px-3.5 sm:text-base"
+              onClick={() => {
+                if (confirmLeave()) {
+                  signOut({ callbackUrl: "/login" });
+                }
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+        <nav className="flex items-stretch border-t border-forest/15 px-1 sm:px-2">
           <NavTab href="/">Picks</NavTab>
           <NavTab href={`/results${yearQuery}`}>Results</NavTab>
           <NavTab href={`/standings${yearQuery}`}>Standings</NavTab>
           {role === "admin" ? <NavTab href="/admin">Admin</NavTab> : null}
-          <span className="ml-2 hidden text-base text-forest/65 sm:inline">{name}</span>
-          <button
-            type="button"
-            className="rounded-md px-3.5 py-2 text-base text-forest/80 hover:bg-forest/10 hover:text-forest"
-            onClick={() => {
-              if (confirmLeave()) {
-                signOut({ callbackUrl: "/login" });
-              }
-            }}
-          >
-            Sign out
-          </button>
         </nav>
       </div>
     </header>

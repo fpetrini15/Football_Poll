@@ -30,7 +30,7 @@ export default async function HomePage({
   return (
     <div className="flex min-h-full flex-col">
       <Nav name={user.name ?? "Family"} role={user.role} />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8">
         {week ? (
           <>
             <WeekPager
