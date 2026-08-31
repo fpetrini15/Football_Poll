@@ -1,8 +1,13 @@
 import { prisma } from "./prisma";
 import type { GameStatus } from "./nfl";
 
-const SCOREBOARD_URL =
-  "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
+const SCOREBOARD_PATH = "/apis/site/v2/sports/football/nfl/scoreboard";
+
+// site.api is blocked (403) from cloud egress. site.web.api serves the same JSON.
+const SCOREBOARD_HOSTS = [
+  "https://site.web.api.espn.com",
+  "https://site.api.espn.com",
+];
 
 export type ParsedGame = {
   espnEventId: string;
@@ -170,20 +175,27 @@ export async function fetchScoreboard(params?: {
   week?: number;
   seasonType?: number;
 }): Promise<ParsedScoreboard> {
-  const url = new URL(SCOREBOARD_URL);
-  if (params?.year) url.searchParams.set("dates", String(params.year));
-  if (params?.week) url.searchParams.set("week", String(params.week));
-  if (params?.seasonType) url.searchParams.set("seasontype", String(params.seasonType));
+  const query = new URLSearchParams();
+  if (params?.year) query.set("dates", String(params.year));
+  if (params?.week) query.set("week", String(params.week));
+  if (params?.seasonType) query.set("seasontype", String(params.seasonType));
+  const qs = query.toString();
 
-  const response = await fetch(url, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) {
-    throw new Error(`ESPN scoreboard failed (${response.status})`);
+  let lastStatus = 0;
+  for (const host of SCOREBOARD_HOSTS) {
+    const url = `${host}${SCOREBOARD_PATH}${qs ? `?${qs}` : ""}`;
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.ok) {
+      return parseScoreboard(await response.json());
+    }
+    lastStatus = response.status;
   }
-  return parseScoreboard(await response.json());
+
+  throw new Error(`ESPN scoreboard failed (${lastStatus})`);
 }
 
 export async function syncWeekFromEspn(params?: {
