@@ -22,9 +22,15 @@ export default async function AdminPage() {
 
   const { users, invites } = await listMembers();
   const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "localhost:3000";
+  const host = (
+    headerList.get("x-forwarded-host") ??
+    headerList.get("host") ??
+    "localhost:3000"
+  )
+    .split(",")[0]
+    ?.trim();
   const proto = headerList.get("x-forwarded-proto") ?? "http";
-  const origin = `${proto}://${host}`;
+  const origin = (process.env.NEXTAUTH_URL ?? `${proto}://${host}`).replace(/\/$/, "");
 
   let espnYear = new Date().getFullYear();
   let espnWeek = 1;

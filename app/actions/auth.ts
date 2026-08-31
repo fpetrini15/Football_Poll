@@ -108,41 +108,67 @@ export async function claimInvite(
   return { ok: true, name: user.name };
 }
 
-export async function createInvite(formData: FormData) {
+async function resolveAdminUserId() {
   const admin = await requireAdmin();
-  const name = String(formData.get("name") ?? "").trim();
-  if (!isValidName(name)) {
-    return { error: "Name must be 2–40 characters." };
+  const byId = await prisma.user.findUnique({ where: { id: admin.id } });
+  if (byId) return byId.id;
+  if (admin.name) {
+    const byName = await prisma.user.findUnique({ where: { name: admin.name } });
+    if (byName) return byName.id;
   }
+  return undefined;
+}
 
-  const existingUser = await prisma.user.findUnique({ where: { name } });
-  if (existingUser) {
-    return { error: `${name} already has an account.` };
+function writeError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  if (message === "You need to sign in first." || message === "Admin only.") {
+    return message;
   }
-
-  const openInvite = await prisma.invite.findFirst({
-    where: {
-      name,
-      claimedAt: null,
-      resetsUserId: null,
-      expiresAt: { gt: new Date() },
-    },
-  });
-  if (openInvite) {
-    return { token: openInvite.token, name: openInvite.name };
+  if (message.includes("Foreign key constraint")) {
+    return "Could not attach the invite to your account. Sign out, sign back in, and try again.";
   }
+  return message || fallback;
+}
 
-  const invite = await prisma.invite.create({
-    data: {
-      name,
-      token: randomBytes(24).toString("hex"),
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      createdById: admin.id,
-    },
-  });
+export async function createInvite(formData: FormData) {
+  try {
+    const createdById = await resolveAdminUserId();
+    const name = String(formData.get("name") ?? "").trim();
+    if (!isValidName(name)) {
+      return { error: "Name must be 2–40 characters." };
+    }
 
-  revalidatePath("/admin");
-  return { token: invite.token, name: invite.name };
+    const existingUser = await prisma.user.findUnique({ where: { name } });
+    if (existingUser) {
+      return { error: `${name} already has an account.` };
+    }
+
+    const openInvite = await prisma.invite.findFirst({
+      where: {
+        name,
+        claimedAt: null,
+        resetsUserId: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (openInvite) {
+      return { token: openInvite.token, name: openInvite.name };
+    }
+
+    const invite = await prisma.invite.create({
+      data: {
+        name,
+        token: randomBytes(24).toString("hex"),
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        ...(createdById ? { createdById } : {}),
+      },
+    });
+
+    revalidatePath("/admin");
+    return { token: invite.token, name: invite.name };
+  } catch (error) {
+    return { error: writeError(error, "Could not create the invite.") };
+  }
 }
 
 export async function getSignInStatus(name: string): Promise<SignInGate> {
@@ -152,31 +178,35 @@ export async function getSignInStatus(name: string): Promise<SignInGate> {
 }
 
 export async function createPinResetInvite(formData: FormData) {
-  const admin = await requireAdmin();
-  const userId = String(formData.get("userId") ?? "");
-  const member = await prisma.user.findUnique({ where: { id: userId } });
-  if (!member) {
-    return { error: "That person is not on the poll." };
+  try {
+    const createdById = await resolveAdminUserId();
+    const userId = String(formData.get("userId") ?? "");
+    const member = await prisma.user.findUnique({ where: { id: userId } });
+    if (!member) {
+      return { error: "That person is not on the poll." };
+    }
+
+    await prisma.invite.updateMany({
+      where: {
+        resetsUserId: member.id,
+        claimedAt: null,
+      },
+      data: { expiresAt: new Date() },
+    });
+
+    const invite = await prisma.invite.create({
+      data: {
+        name: member.name,
+        token: randomBytes(24).toString("hex"),
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        resetsUserId: member.id,
+        ...(createdById ? { createdById } : {}),
+      },
+    });
+
+    revalidatePath("/admin");
+    return { token: invite.token, name: member.name };
+  } catch (error) {
+    return { error: writeError(error, "Could not create the reset link.") };
   }
-
-  await prisma.invite.updateMany({
-    where: {
-      resetsUserId: member.id,
-      claimedAt: null,
-    },
-    data: { expiresAt: new Date() },
-  });
-
-  const invite = await prisma.invite.create({
-    data: {
-      name: member.name,
-      token: randomBytes(24).toString("hex"),
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-      createdById: admin.id,
-      resetsUserId: member.id,
-    },
-  });
-
-  revalidatePath("/admin");
-  return { token: invite.token, name: member.name };
 }
