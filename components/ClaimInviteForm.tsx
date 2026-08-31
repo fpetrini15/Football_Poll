@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { claimInvite, type ActionResult } from "@/app/actions/auth";
 
 export function ClaimInviteForm({
@@ -13,6 +14,7 @@ export function ClaimInviteForm({
   name: string;
   reset?: boolean;
 }) {
+  const router = useRouter();
   const [pin, setPin] = useState("");
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(
     claimInvite,
@@ -21,13 +23,19 @@ export function ClaimInviteForm({
 
   useEffect(() => {
     if (state && "ok" in state) {
-      void signIn("credentials", {
-        name: state.name,
-        pin,
-        callbackUrl: "/",
-      });
+      void (async () => {
+        const result = await signIn("credentials", {
+          name: state.name,
+          pin,
+          redirect: false,
+        });
+        if (!result?.error) {
+          router.push("/");
+          router.refresh();
+        }
+      })();
     }
-  }, [state, pin]);
+  }, [state, pin, router]);
 
   return (
     <form action={action} className="flex flex-col gap-4">

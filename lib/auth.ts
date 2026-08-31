@@ -30,6 +30,10 @@ declare module "next-auth/jwt" {
 }
 
 export const authOptions: NextAuthOptions = {
+  secret: process.env.NEXTAUTH_SECRET,
+  // Railway terminates TLS at the proxy. Honor the public URL so cookies
+  // stay Secure on https and stay readable on local http.
+  useSecureCookies: process.env.NEXTAUTH_URL?.startsWith("https://"),
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   providers: [
