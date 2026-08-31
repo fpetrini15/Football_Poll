@@ -47,6 +47,7 @@ export default async function HomePage({
                 weekId={week.id}
                 games={week.games}
                 initialPicks={entry?.picks ?? []}
+                initialTiebreaker={entry?.tiebreaker ?? null}
                 submittedAt={entry?.submittedAt ?? null}
               />
             )}

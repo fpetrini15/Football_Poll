@@ -136,6 +136,12 @@ body {
   transform: rotate(90deg);
 }
 
+@media (max-width: 639px) {
+  .field-yard-num {
+    display: none;
+  }
+}
+
 .field-bar {
   background-color: var(--paper);
   background-image:

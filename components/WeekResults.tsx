@@ -2,7 +2,7 @@ import type { Entry, Game, Pick, User } from "@prisma/client";
 import { formatKickoff, isGameLocked } from "@/lib/nfl";
 import { MatchupBadge } from "@/components/MatchupBadge";
 import { TeamLogo } from "@/components/TeamLogo";
-import { rankWeekEntries, scorePick, weekIsComplete } from "@/lib/scoring";
+import { combinedFinalScore, isWeekWinner, lastKickoffGame, rankWeekEntries, scorePick, weekIsComplete } from "@/lib/scoring";
 
 type FullEntry = Entry & { user: User; picks: Pick[] };
 
@@ -18,7 +18,9 @@ export function WeekResults({
   const now = new Date();
   const ranked = rankWeekEntries(entries, games);
   const complete = weekIsComplete(games);
-  const winnerTotal = ranked[0]?.total;
+  const lastGame = lastKickoffGame(games);
+  const lastLocked = lastGame ? isGameLocked(lastGame.kickoff, lastGame.status, now) : false;
+  const combined = lastGame ? combinedFinalScore(lastGame) : null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -30,19 +32,24 @@ export function WeekResults({
               <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Name</th>
               <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Pts</th>
               <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Left</th>
+              <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">TB</th>
               <th className="px-2 py-2 font-medium sm:px-4 sm:py-3">Sheet</th>
             </tr>
           </thead>
           <tbody>
             {ranked.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-2 py-6 text-center text-muted sm:px-4">
+                <td colSpan={6} className="px-2 py-6 text-center text-muted sm:px-4">
                   No picks yet this week.
                 </td>
               </tr>
             ) : (
               ranked.map((row, index) => {
-                const leading = complete && row.total === winnerTotal && ranked.length > 0;
+                const leading = isWeekWinner(row, ranked, complete);
+                const tbDiff =
+                  row.tiebreakDiff !== null && Number.isFinite(row.tiebreakDiff)
+                    ? row.tiebreakDiff
+                    : null;
                 return (
                   <tr
                     key={row.userId}
@@ -57,6 +64,15 @@ export function WeekResults({
                     </td>
                     <td className="px-2 py-2 tabular-nums sm:px-4 sm:py-3">{row.total}</td>
                     <td className="px-2 py-2 tabular-nums text-muted sm:px-4 sm:py-3">{row.remaining}</td>
+                    <td className="px-2 py-2 tabular-nums text-muted sm:px-4 sm:py-3">
+                      {!lastLocked
+                        ? "Hidden"
+                        : row.tiebreaker === null
+                          ? "—"
+                          : tbDiff === null
+                            ? row.tiebreaker
+                            : `${row.tiebreaker} · ±${tbDiff}`}
+                    </td>
                     <td className="px-2 py-2 text-muted sm:px-4 sm:py-3">
                       {row.submitted ? "In" : `${row.pickCount} saved`}
                     </td>
@@ -66,6 +82,13 @@ export function WeekResults({
             )}
           </tbody>
         </table>
+        {lastGame ? (
+          <p className="border-t border-line px-3 py-2 text-sm text-muted sm:px-4">
+            Tiebreaker is the combined score of the last kickoff ({lastGame.awayAbbrev}{" "}
+            {lastGame.neutralSite ? "vs" : "@"} {lastGame.homeAbbrev}
+            {combined !== null ? ` · actual ${combined}` : ""}).
+          </p>
+        ) : null}
       </section>
 
       <section className="flex flex-col gap-4">
@@ -77,6 +100,7 @@ export function WeekResults({
             entries={entries}
             locked={isGameLocked(game.kickoff, game.status, now)}
             currentUserId={currentUserId}
+            combinedScore={lastGame?.id === game.id ? combined : null}
           />
         ))}
       </section>
@@ -89,11 +113,13 @@ function GameResultCard({
   entries,
   locked,
   currentUserId,
+  combinedScore,
 }: {
   game: Game;
   entries: FullEntry[];
   locked: boolean;
   currentUserId: string;
+  combinedScore: number | null;
 }) {
   const picks = entries
     .map((entry) => {
@@ -157,7 +183,8 @@ function GameResultCard({
         </h3>
         <span className="text-sm text-muted">
           {formatKickoff(game.kickoff)}
-          {game.status === "in" ? " · Live" : game.status === "post" ? " · Final" : ""}
+            {game.status === "in" ? " · Live" : game.status === "post" ? " · Final" : ""}
+            {combinedScore !== null ? ` · Combined ${combinedScore}` : ""}
         </span>
       </div>
       {!locked ? (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import type { Game, Pick } from "@prisma/client";
 import { savePicks, type PickInput } from "@/app/actions/picks";
 import { formatKickoff, isGameLocked } from "@/lib/nfl";
+import { lastKickoffGame } from "@/lib/scoring";
 import { MatchupBadge, MatchupLegend } from "@/components/MatchupBadge";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useUnsavedChanges } from "@/components/UnsavedChanges";
@@ -35,20 +36,29 @@ export function PickSheet({
   weekId,
   games,
   initialPicks,
+  initialTiebreaker,
   submittedAt,
 }: {
   weekId: string;
   games: Game[];
   initialPicks: Pick[];
+  initialTiebreaker: number | null;
   submittedAt: Date | null;
 }) {
+  const lastGame = lastKickoffGame(games);
   const [draft, setDraft] = useState<Draft>(() => buildDraft(games, initialPicks));
   const [saved, setSaved] = useState<Draft>(() => buildDraft(games, initialPicks));
+  const [tiebreaker, setTiebreaker] = useState<number | "">(
+    initialTiebreaker === null ? "" : initialTiebreaker,
+  );
+  const [savedTiebreaker, setSavedTiebreaker] = useState<number | "">(
+    initialTiebreaker === null ? "" : initialTiebreaker,
+  );
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const { setDirty } = useUnsavedChanges();
-  const dirty = !draftsEqual(draft, saved);
+  const dirty = !draftsEqual(draft, saved) || tiebreaker !== savedTiebreaker;
 
   useEffect(() => {
     setDirty(dirty);
@@ -65,10 +75,19 @@ export function PickSheet({
     return set;
   }, [draft]);
 
-  const complete = games.every((game) => {
-    const row = draft[game.id];
-    return row?.teamAbbrev && typeof row.confidence === "number";
-  });
+  const lastLocked = lastGame
+    ? isGameLocked(lastGame.kickoff, lastGame.status, now)
+    : false;
+  const tbReady =
+    typeof tiebreaker === "number" &&
+    Number.isInteger(tiebreaker) &&
+    tiebreaker >= 0 &&
+    tiebreaker <= 199;
+  const complete =
+    games.every((game) => {
+      const row = draft[game.id];
+      return row?.teamAbbrev && typeof row.confidence === "number";
+    }) && tbReady;
 
   function setTeam(gameId: string, teamAbbrev: string, locked: boolean) {
     if (locked) return;
@@ -109,13 +128,19 @@ export function PickSheet({
       }));
 
     startTransition(async () => {
-      const result = await savePicks(weekId, picks, submit);
+      const result = await savePicks(
+        weekId,
+        picks,
+        submit,
+        typeof tiebreaker === "number" ? tiebreaker : null,
+      );
       if ("error" in result) {
         setError(result.error ?? "Could not save picks.");
         setMessage("");
       } else {
         setError("");
         setSaved(draft);
+        setSavedTiebreaker(tiebreaker);
         setMessage(submit ? "Sheet submitted." : "Picks saved.");
       }
     });
@@ -125,7 +150,8 @@ export function PickSheet({
     <div className="flex flex-col gap-4">
       <p className="text-base text-white/85">
         Pick a winner, then rank confidence from {max} (your lock) down to 1 (toss-up). Each
-        number can be used once. Games lock at kickoff.
+        number can be used once. Games lock at kickoff. On the last game, guess the combined
+        final score (both teams) as a tiebreaker.
         {submittedAt ? " Your sheet is in." : " Save a draft any time."}
       </p>
       <MatchupLegend />
@@ -135,6 +161,7 @@ export function PickSheet({
           const locked = isGameLocked(game.kickoff, game.status, now);
           const row = draft[game.id];
           const picked = row?.teamAbbrev;
+          const isLast = lastGame?.id === game.id;
           return (
             <li
               key={game.id}
@@ -204,6 +231,30 @@ export function PickSheet({
                   </select>
                 </label>
               </div>
+              {isLast ? (
+                <label className="mt-3 flex flex-col gap-1.5 text-base">
+                  <span className="text-muted">
+                    Tiebreaker — combined final score ({game.awayAbbrev} + {game.homeAbbrev})
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={199}
+                    step={1}
+                    disabled={lastLocked}
+                    value={tiebreaker}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setTiebreaker(raw === "" ? "" : Number(raw));
+                      setMessage("");
+                      setError("");
+                    }}
+                    placeholder="e.g. 47"
+                    className="w-full rounded-md border border-line bg-white px-3 py-2.5 text-base disabled:opacity-60 sm:max-w-40"
+                  />
+                </label>
+              ) : null}
             </li>
           );
         })}

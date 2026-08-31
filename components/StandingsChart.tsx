@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SeasonPointPath } from "@/lib/scoring";
 
 const COLORS = [
@@ -16,8 +16,9 @@ const COLORS = [
   "#86198f",
 ];
 
-const PAD = { top: 18, right: 18, bottom: 36, left: 44 };
-const HEIGHT = 280;
+const PAD = { top: 18, right: 12, bottom: 28, left: 36 };
+const HEIGHT = 240;
+const MIN_LABEL_PX = 28;
 
 function niceMax(value: number) {
   if (value <= 0) return 10;
@@ -31,22 +32,44 @@ function playerColor(index: number) {
   return COLORS[index % COLORS.length] ?? COLORS[0];
 }
 
+function shouldShowWeekLabel(index: number, count: number, step: number, active: boolean) {
+  if (active || index === 0 || index === count - 1) return true;
+  if (step <= 1) return true;
+  if (index % step !== 0) return false;
+  return index >= step && count - 1 - index >= step;
+}
+
 export function StandingsChart({ path }: { path: SeasonPointPath }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(320);
   const [focusWeek, setFocusWeek] = useState<number | null>(null);
   const [focusPlayer, setFocusPlayer] = useState<string | null>(null);
 
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => setBoxWidth(Math.max(240, Math.floor(el.clientWidth)));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const chart = useMemo(() => {
     const columns = path.weeks.length + 1;
-    const width = Math.max(560, columns * 56);
-    const innerW = width - PAD.left - PAD.right;
+    const width = boxWidth;
+    const innerW = Math.max(1, width - PAD.left - PAD.right);
     const innerH = HEIGHT - PAD.top - PAD.bottom;
     const peak = Math.max(0, ...path.players.flatMap((player) => player.totals));
     const yMax = niceMax(peak);
-    const xAt = (index: number) => PAD.left + (columns === 1 ? innerW / 2 : (index / (columns - 1)) * innerW);
+    const xAt = (index: number) =>
+      PAD.left + (columns <= 1 ? innerW / 2 : (index / (columns - 1)) * innerW);
     const yAt = (value: number) => PAD.top + innerH - (value / yMax) * innerH;
     const yTicks = [0, yMax / 2, yMax];
-    return { width, innerH, yMax, xAt, yAt, yTicks };
-  }, [path]);
+    const xSpacing = columns <= 1 ? innerW : innerW / (columns - 1);
+    const labelStep = Math.max(1, Math.ceil(MIN_LABEL_PX / xSpacing));
+    return { width, innerH, yMax, xAt, yAt, yTicks, labelStep };
+  }, [path, boxWidth]);
 
   if (path.weeks.length === 0 || path.players.length === 0) return null;
 
@@ -62,13 +85,12 @@ export function StandingsChart({ path }: { path: SeasonPointPath }) {
         </p>
       </div>
 
-      <div className="overflow-x-auto px-2 pb-2 pt-3">
+      <div ref={boxRef} className="w-full max-w-full px-2 pb-1 pt-3">
         <svg
           role="img"
           aria-label="Cumulative points by week for each player"
           viewBox={`0 0 ${chart.width} ${HEIGHT}`}
-          className="h-[280px]"
-          style={{ width: chart.width, minWidth: chart.width }}
+          className="h-[240px] w-full"
         >
           {chart.yTicks.map((tick) => (
             <g key={tick}>
@@ -86,7 +108,7 @@ export function StandingsChart({ path }: { path: SeasonPointPath }) {
                 textAnchor="end"
                 dominantBaseline="middle"
                 fill="#5c6754"
-                fontSize="12"
+                fontSize="11"
               >
                 {tick}
               </text>
@@ -106,26 +128,24 @@ export function StandingsChart({ path }: { path: SeasonPointPath }) {
           ) : null}
 
           {path.weeks.map((week, index) => {
-            const x = chart.xAt(index + 1);
             const active = weekIndex === index;
+            if (!shouldShowWeekLabel(index, path.weeks.length, chart.labelStep, active)) {
+              return null;
+            }
             return (
               <text
                 key={week.weekNumber}
-                x={x}
-                y={HEIGHT - 12}
+                x={chart.xAt(index + 1)}
+                y={HEIGHT - 8}
                 textAnchor="middle"
                 fill={active ? "#1c3a2a" : "#5c6754"}
-                fontSize="12"
+                fontSize="11"
                 fontWeight={active ? 600 : 400}
               >
-                W{week.weekNumber}
+                {week.weekNumber}
               </text>
             );
           })}
-
-          <text x={PAD.left} y={HEIGHT - 12} fill="#5c6754" fontSize="12">
-            Start
-          </text>
 
           {path.players.map((player, playerIndex) => {
             const color = playerColor(playerIndex);
@@ -174,7 +194,7 @@ export function StandingsChart({ path }: { path: SeasonPointPath }) {
         })}
       </div>
 
-      <p className="px-4 pb-3 text-sm text-muted">
+      <p className="px-4 pb-3 text-sm leading-relaxed text-muted">
         {readoutWeek && weekIndex !== null
           ? `After week ${readoutWeek.weekNumber}: ${path.players
               .map((player) => `${player.name} ${player.totals[weekIndex] ?? 0}`)

@@ -1,4 +1,25 @@
 import type { Entry, Game, Pick, User } from "@prisma/client";
+import { asDate } from "./nfl";
+
+export function lastKickoffGame(games: Game[]): Game | null {
+  if (games.length === 0) return null;
+  return [...games].sort(
+    (a, b) => asDate(a.kickoff).getTime() - asDate(b.kickoff).getTime() || a.id.localeCompare(b.id),
+  ).at(-1) ?? null;
+}
+
+export function combinedFinalScore(game: Game): number | null {
+  if (game.status !== "post" || game.homeScore === null || game.awayScore === null) {
+    return null;
+  }
+  return game.homeScore + game.awayScore;
+}
+
+function tiebreakDistance(guess: number | null | undefined, combined: number | null): number | null {
+  if (combined === null) return null;
+  if (guess === null || guess === undefined) return Number.POSITIVE_INFINITY;
+  return Math.abs(guess - combined);
+}
 
 export type ScoredPick = Pick & {
   points: number | null;
@@ -44,6 +65,8 @@ export type WeekStandingRow = {
   possible: number;
   submitted: boolean;
   pickCount: number;
+  tiebreaker: number | null;
+  tiebreakDiff: number | null;
 };
 
 export function rankWeekEntries(
@@ -51,6 +74,8 @@ export function rankWeekEntries(
   games: Game[],
 ): WeekStandingRow[] {
   const gamesById = new Map(games.map((g) => [g.id, g]));
+  const last = lastKickoffGame(games);
+  const combined = last ? combinedFinalScore(last) : null;
   const rows = entries.map((entry) => {
     const { total } = entryRunningTotal(entry.picks, gamesById);
     const remaining = entry.picks.reduce((sum, pick) => {
@@ -58,6 +83,7 @@ export function rankWeekEntries(
       if (!game || game.status === "post") return sum;
       return sum + pick.confidence;
     }, 0);
+    const tiebreaker = entry.tiebreaker ?? null;
     return {
       userId: entry.userId,
       name: entry.user.name,
@@ -66,10 +92,27 @@ export function rankWeekEntries(
       possible: total + remaining,
       submitted: Boolean(entry.submittedAt),
       pickCount: entry.picks.length,
+      tiebreaker,
+      tiebreakDiff: tiebreakDistance(tiebreaker, combined),
     };
   });
-  rows.sort((a, b) => b.total - a.total || b.possible - a.possible || a.name.localeCompare(b.name));
+  rows.sort(
+    (a, b) =>
+      b.total - a.total ||
+      (a.tiebreakDiff ?? Number.POSITIVE_INFINITY) - (b.tiebreakDiff ?? Number.POSITIVE_INFINITY) ||
+      b.possible - a.possible ||
+      a.name.localeCompare(b.name),
+  );
   return rows;
+}
+
+export function isWeekWinner(row: WeekStandingRow, ranked: WeekStandingRow[], complete: boolean) {
+  const first = ranked[0];
+  if (!complete || !first || ranked.length === 0) return false;
+  return (
+    row.total === first.total &&
+    (row.tiebreakDiff ?? Number.POSITIVE_INFINITY) === (first.tiebreakDiff ?? Number.POSITIVE_INFINITY)
+  );
 }
 
 export function weekIsComplete(games: Game[]) {
@@ -101,13 +144,12 @@ export function seasonStandings(
   for (const week of weeks) {
     const ranked = rankWeekEntries(week.entries, week.games);
     const complete = weekIsComplete(week.games);
-    const top = ranked[0]?.total;
     for (const row of ranked) {
       const rec = byUser.get(row.userId);
       if (!rec) continue;
       rec.totalPoints += row.total;
       if (row.pickCount > 0) rec.weeksPlayed += 1;
-      if (complete && ranked.length > 0 && row.total === top) {
+      if (isWeekWinner(row, ranked, complete)) {
         rec.weeklyWins += 1;
       }
     }

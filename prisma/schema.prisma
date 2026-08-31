@@ -80,6 +80,8 @@ model Entry {
   userId      String
   weekId      String
   submittedAt DateTime?
+  /// Predicted combined score of the week's last kickoff (home + away).
+  tiebreaker  Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

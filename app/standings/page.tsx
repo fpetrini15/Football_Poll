@@ -41,10 +41,13 @@ export default async function StandingsPage({
       <Nav name={user.name ?? "Family"} role={user.role} seasonYear={year} />
       <main className="mx-auto w-full max-w-4xl flex-1 px-3 py-5 sm:px-4 sm:py-8">
         <SeasonPicker years={years} year={year} hrefFor={(option) => `/standings?year=${option}`} />
-        <h1 className="mb-2 font-serif text-2xl text-white sm:text-3xl md:text-4xl">{year} season standings</h1>
-        <p className="mb-6 text-white/85">
+        <h1 className="mb-2 font-serif text-2xl leading-tight text-white [text-shadow:0_1px_2px_rgba(28,58,42,0.55)] sm:text-3xl md:text-4xl">
+          {year} season standings
+        </h1>
+        <p className="mb-6 max-w-prose text-pretty text-white/85 [text-shadow:0_1px_2px_rgba(28,58,42,0.45)]">
           Total confidence points across the {year} regular season. Weekly wins go to whoever
-          is first when every game that week is final (ties share the win).
+          is first when every game that week is final. A points tie goes to whoever is closer
+          to the last game’s combined score; equal distance still shares the win.
         </p>
         <StandingsTable rows={rows} />
         <StandingsChart path={pointPath} />

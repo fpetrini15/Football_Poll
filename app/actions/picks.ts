@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { isGameLocked } from "@/lib/nfl";
+import { lastKickoffGame } from "@/lib/scoring";
 
 export type PickInput = {
   gameId: string;
@@ -11,7 +12,20 @@ export type PickInput = {
   confidence: number;
 };
 
-export async function savePicks(weekId: string, picks: PickInput[], submit: boolean) {
+const TIEBREAKER_MAX = 199;
+
+function parseTiebreaker(value: number | null | undefined) {
+  if (value === null || value === undefined) return null;
+  if (!Number.isInteger(value) || value < 0 || value > TIEBREAKER_MAX) return undefined;
+  return value;
+}
+
+export async function savePicks(
+  weekId: string,
+  picks: PickInput[],
+  submit: boolean,
+  tiebreaker: number | null = null,
+) {
   const user = await requireUser();
   const week = await prisma.week.findUnique({
     where: { id: weekId },
@@ -84,6 +98,22 @@ export async function savePicks(weekId: string, picks: PickInput[], submit: bool
     return { error: "Pick a winner and a unique confidence for every game before submitting." };
   }
 
+  const lastGame = lastKickoffGame(week.games);
+  const lastLocked = lastGame
+    ? isGameLocked(lastGame.kickoff, lastGame.status, now)
+    : true;
+  let nextTiebreaker = existing?.tiebreaker ?? null;
+  if (!lastLocked) {
+    const parsed = parseTiebreaker(tiebreaker);
+    if (tiebreaker !== null && parsed === undefined) {
+      return { error: "Tiebreaker must be a whole number from 0 to 199." };
+    }
+    nextTiebreaker = parsed ?? null;
+  }
+  if (submit && nextTiebreaker === null) {
+    return { error: "Enter a tiebreaker for the last game’s combined score (0–199)." };
+  }
+
   await prisma.$transaction(async (tx) => {
     const entry = await tx.entry.upsert({
       where: { userId_weekId: { userId: user.id, weekId } },
@@ -91,9 +121,11 @@ export async function savePicks(weekId: string, picks: PickInput[], submit: bool
         userId: user.id,
         weekId,
         submittedAt: submit ? new Date() : null,
+        tiebreaker: nextTiebreaker,
       },
       update: {
         submittedAt: submit ? new Date() : existing?.submittedAt ?? null,
+        tiebreaker: nextTiebreaker,
       },
     });
 
