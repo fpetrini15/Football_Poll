@@ -16,6 +16,7 @@ export function ClaimInviteForm({
 }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
+  const [signInError, setSignInError] = useState("");
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(
     claimInvite,
     null,
@@ -32,7 +33,9 @@ export function ClaimInviteForm({
         if (!result?.error) {
           router.push("/");
           router.refresh();
+          return;
         }
+        setSignInError("PIN saved. Sign in from the login page with your name and new PIN.");
       })();
     }
   }, [state, pin, router]);
@@ -78,6 +81,7 @@ export function ClaimInviteForm({
         />
       </label>
       {state && "error" in state ? <p className="text-base text-loss">{state.error}</p> : null}
+      {signInError ? <p className="text-base text-muted">{signInError}</p> : null}
       <button
         type="submit"
         disabled={pending}

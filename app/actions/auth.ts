@@ -48,64 +48,69 @@ export async function claimInvite(
   _prev: ActionResult | null,
   formData: FormData,
 ): Promise<ActionResult> {
-  const token = String(formData.get("token") ?? "");
-  const pin = String(formData.get("pin") ?? "");
-  const confirm = String(formData.get("confirm") ?? "");
+  try {
+    const token = String(formData.get("token") ?? "");
+    const pin = String(formData.get("pin") ?? "");
+    const confirm = String(formData.get("confirm") ?? "");
 
-  if (!isValidPin(pin)) {
-    return { error: "PIN must be 4–8 digits." };
-  }
-  if (pin !== confirm) {
-    return { error: "PINs do not match." };
-  }
-
-  const invite = await prisma.invite.findUnique({ where: { token } });
-  if (!invite || invite.claimedAt) {
-    return { error: "This invite is invalid or already used." };
-  }
-  if (invite.expiresAt.getTime() < Date.now()) {
-    return { error: "This invite has expired. Ask an admin for a new one." };
-  }
-
-  const pinHash = await bcrypt.hash(pin, 10);
-
-  if (invite.resetsUserId) {
-    const existing = await prisma.user.findUnique({ where: { id: invite.resetsUserId } });
-    if (!existing) {
-      return { error: "That account is gone. Ask the commissioner for a new invite." };
+    if (!isValidPin(pin)) {
+      return { error: "PIN must be 4–8 digits." };
     }
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: existing.id },
-        data: { pinHash },
-      }),
-      prisma.invite.update({
-        where: { id: invite.id },
-        data: { claimedAt: new Date(), claimedById: existing.id },
-      }),
-    ]);
-    return { ok: true, name: existing.name };
+    if (pin !== confirm) {
+      return { error: "PINs do not match." };
+    }
+
+    const invite = await prisma.invite.findUnique({ where: { token } });
+    if (!invite || invite.claimedAt) {
+      return { error: "This invite is invalid or already used." };
+    }
+    if (invite.expiresAt.getTime() < Date.now()) {
+      return { error: "This invite has expired. Ask an admin for a new one." };
+    }
+
+    const pinHash = await bcrypt.hash(pin, 10);
+
+    if (invite.resetsUserId) {
+      const existing = await prisma.user.findUnique({ where: { id: invite.resetsUserId } });
+      if (!existing) {
+        return { error: "That account is gone. Ask the commissioner for a new invite." };
+      }
+      // The join invite already occupies claimedById (unique per user).
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: existing.id },
+          data: { pinHash },
+        }),
+        prisma.invite.update({
+          where: { id: invite.id },
+          data: { claimedAt: new Date() },
+        }),
+      ]);
+      return { ok: true, name: existing.name };
+    }
+
+    const taken = await prisma.user.findUnique({ where: { name: invite.name } });
+    if (taken) {
+      return { error: "That name is already taken. Ask the commissioner for a PIN reset link." };
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        name: invite.name,
+        pinHash,
+        role: "member",
+      },
+    });
+
+    await prisma.invite.update({
+      where: { id: invite.id },
+      data: { claimedAt: new Date(), claimedById: user.id },
+    });
+
+    return { ok: true, name: user.name };
+  } catch (error) {
+    return { error: writeError(error, "Could not save that PIN. Try the link again.") };
   }
-
-  const taken = await prisma.user.findUnique({ where: { name: invite.name } });
-  if (taken) {
-    return { error: "That name is already taken. Ask the commissioner for a PIN reset link." };
-  }
-
-  const user = await prisma.user.create({
-    data: {
-      name: invite.name,
-      pinHash,
-      role: "member",
-    },
-  });
-
-  await prisma.invite.update({
-    where: { id: invite.id },
-    data: { claimedAt: new Date(), claimedById: user.id },
-  });
-
-  return { ok: true, name: user.name };
 }
 
 async function resolveAdminUserId() {

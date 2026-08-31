@@ -23,7 +23,6 @@ function parseTiebreaker(value: number | null | undefined) {
 export async function savePicks(
   weekId: string,
   picks: PickInput[],
-  submit: boolean,
   tiebreaker: number | null = null,
 ) {
   const user = await requireUser();
@@ -94,10 +93,6 @@ export async function savePicks(
     seenConfidence.add(pick.confidence);
   }
 
-  if (submit && nextPicks.length !== week.games.length) {
-    return { error: "Pick a winner and a unique confidence for every game before submitting." };
-  }
-
   const lastGame = lastKickoffGame(week.games);
   const lastLocked = lastGame
     ? isGameLocked(lastGame.kickoff, lastGame.status, now)
@@ -110,9 +105,6 @@ export async function savePicks(
     }
     nextTiebreaker = parsed ?? null;
   }
-  if (submit && nextTiebreaker === null) {
-    return { error: "Enter a tiebreaker for the last game’s combined score (0–199)." };
-  }
 
   await prisma.$transaction(async (tx) => {
     const entry = await tx.entry.upsert({
@@ -120,11 +112,9 @@ export async function savePicks(
       create: {
         userId: user.id,
         weekId,
-        submittedAt: submit ? new Date() : null,
         tiebreaker: nextTiebreaker,
       },
       update: {
-        submittedAt: submit ? new Date() : existing?.submittedAt ?? null,
         tiebreaker: nextTiebreaker,
       },
     });

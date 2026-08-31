@@ -5,6 +5,7 @@ import { listMembers } from "@/app/actions/admin";
 import { currentEspnWeek } from "@/lib/espn";
 import { getWeekWithGames } from "@/lib/weeks";
 import { prisma } from "@/lib/prisma";
+import { sheetIsComplete } from "@/lib/scoring";
 import { WeekAttendance, type AttendanceRow } from "@/components/WeekAttendance";
 import { Nav } from "@/components/Nav";
 import { CopyLink } from "@/components/CopyLink";
@@ -63,7 +64,9 @@ export default async function AdminPage() {
         return {
           userId: member.id,
           name: member.name,
-          status: entry.submittedAt ? "in" : "draft",
+          status: sheetIsComplete(boardWeek.games.length, entry.picks, entry.tiebreaker)
+            ? "in"
+            : "draft",
           pickCount: entry.picks.length,
         };
       })

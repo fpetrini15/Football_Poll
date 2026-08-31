@@ -29,14 +29,14 @@ export function WeekAttendance({
       <h2 className="font-serif text-xl">This week’s sheet</h2>
       <p className="mb-4 text-base text-muted">
         {year} · {weekLabel(weekNumber, seasonType)} · {submitted.length} of {rows.length}{" "}
-        submitted
+        in
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
         <AttendanceColumn
           title="In"
-          empty="Nobody has submitted yet."
+          empty="Nobody has a full sheet yet."
           rows={submitted}
-          detail={() => "Submitted"}
+          detail={() => "Complete"}
         />
         <AttendanceColumn
           title="Draft"

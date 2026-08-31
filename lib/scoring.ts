@@ -1,6 +1,17 @@
 import type { Entry, Game, Pick, User } from "@prisma/client";
 import { asDate } from "./nfl";
 
+export function sheetIsComplete(
+  gameCount: number,
+  picks: { gameId: string }[],
+  tiebreaker: number | null | undefined,
+) {
+  if (gameCount <= 0) return false;
+  if (tiebreaker === null || tiebreaker === undefined) return false;
+  const games = new Set(picks.map((pick) => pick.gameId));
+  return games.size === gameCount && picks.length === gameCount;
+}
+
 export function lastKickoffGame(games: Game[]): Game | null {
   if (games.length === 0) return null;
   return [...games].sort(
@@ -90,7 +101,7 @@ export function rankWeekEntries(
       total,
       remaining,
       possible: total + remaining,
-      submitted: Boolean(entry.submittedAt),
+      submitted: sheetIsComplete(games.length, entry.picks, entry.tiebreaker),
       pickCount: entry.picks.length,
       tiebreaker,
       tiebreakDiff: tiebreakDistance(tiebreaker, combined),

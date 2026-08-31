@@ -37,13 +37,11 @@ export function PickSheet({
   games,
   initialPicks,
   initialTiebreaker,
-  submittedAt,
 }: {
   weekId: string;
   games: Game[];
   initialPicks: Pick[];
   initialTiebreaker: number | null;
-  submittedAt: Date | null;
 }) {
   const lastGame = lastKickoffGame(games);
   const [draft, setDraft] = useState<Draft>(() => buildDraft(games, initialPicks));
@@ -74,6 +72,16 @@ export function PickSheet({
     }
     return set;
   }, [draft]);
+
+  const lockedConfidence = useMemo(() => {
+    const set = new Set<number>();
+    for (const game of games) {
+      if (!isGameLocked(game.kickoff, game.status, now)) continue;
+      const value = draft[game.id]?.confidence;
+      if (typeof value === "number") set.add(value);
+    }
+    return set;
+  }, [games, draft, now]);
 
   const lastLocked = lastGame
     ? isGameLocked(lastGame.kickoff, lastGame.status, now)
@@ -107,6 +115,10 @@ export function PickSheet({
       if (typeof next === "number") {
         for (const [id, row] of Object.entries(copy)) {
           if (id !== gameId && row.confidence === next) {
+            const other = games.find((game) => game.id === id);
+            if (other && isGameLocked(other.kickoff, other.status, now)) {
+              return prev;
+            }
             copy[id] = { ...row, confidence: prev[gameId].confidence };
           }
         }
@@ -118,7 +130,7 @@ export function PickSheet({
     setError("");
   }
 
-  function persist(submit: boolean) {
+  function persist() {
     const picks: PickInput[] = Object.entries(draft)
       .filter(([, row]) => row.teamAbbrev && typeof row.confidence === "number")
       .map(([gameId, row]) => ({
@@ -131,7 +143,6 @@ export function PickSheet({
       const result = await savePicks(
         weekId,
         picks,
-        submit,
         typeof tiebreaker === "number" ? tiebreaker : null,
       );
       if ("error" in result) {
@@ -141,7 +152,7 @@ export function PickSheet({
         setError("");
         setSaved(draft);
         setSavedTiebreaker(tiebreaker);
-        setMessage(submit ? "Sheet submitted." : "Picks saved.");
+        setMessage(complete ? "Picks saved. Your sheet is in." : "Picks saved.");
       }
     });
   }
@@ -151,8 +162,8 @@ export function PickSheet({
       <p className="text-base text-white/85">
         Pick a winner, then rank confidence from {max} (your lock) down to 1 (toss-up). Each
         number can be used once. Games lock at kickoff. On the last game, guess the combined
-        final score (both teams) as a tiebreaker.
-        {submittedAt ? " Your sheet is in." : " Save a draft any time."}
+        final score (both teams) as a tiebreaker. Save whenever you want — a game counts once
+        its pick is saved and that game locks.
       </p>
       <MatchupLegend />
 
@@ -162,10 +173,26 @@ export function PickSheet({
           const row = draft[game.id];
           const picked = row?.teamAbbrev;
           const isLast = lastGame?.id === game.id;
+          const final = game.status === "post";
+          const winner = game.winnerAbbrev;
+          const pickCorrect = Boolean(final && winner && picked && picked === winner);
+          const pickWrong = Boolean(final && winner && picked && picked !== winner);
+          const awayResult =
+            picked === game.awayAbbrev ? (pickCorrect ? "win" : pickWrong ? "loss" : null) : null;
+          const homeResult =
+            picked === game.homeAbbrev ? (pickCorrect ? "win" : pickWrong ? "loss" : null) : null;
           return (
             <li
               key={game.id}
-              className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-3 sm:p-5"
+              className={
+                pickCorrect
+                  ? "ticket-card rounded-xl border-2 border-win bg-[color-mix(in_srgb,var(--win)_12%,var(--card))] p-3 sm:p-5"
+                  : pickWrong
+                    ? "ticket-card rounded-xl border-2 border-loss bg-[color-mix(in_srgb,var(--loss)_12%,var(--card))] p-3 sm:p-5"
+                    : locked
+                      ? "ticket-card rounded-xl border border-line border-l-4 border-l-muted bg-paper-dark/80 p-3 grayscale-[.45] sm:p-5"
+                      : "ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-3 sm:p-5"
+              }
             >
               <div className="mb-3 flex items-start justify-between gap-2 text-sm text-muted">
                 <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -179,14 +206,28 @@ export function PickSheet({
                     venueCountry={game.venueCountry}
                   />
                 </span>
-                <span className="shrink-0">
-                  {locked
-                    ? game.status === "post"
-                      ? "Final"
-                      : game.status === "in"
-                        ? "Live"
+                <span
+                  className={
+                    final && pickCorrect
+                      ? "shrink-0 rounded-md bg-win/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-win"
+                      : final && pickWrong
+                        ? "shrink-0 rounded-md bg-loss/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-loss"
+                        : locked
+                          ? "shrink-0 rounded-md bg-forest/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-forest"
+                          : "shrink-0 text-sm text-win"
+                  }
+                >
+                  {final
+                    ? pickCorrect
+                      ? "Win"
+                      : pickWrong
+                        ? "Miss"
+                        : "Final"
+                    : locked
+                      ? game.status === "in"
+                        ? "Live · locked"
                         : "Locked"
-                    : "Open"}
+                      : "Open"}
                 </span>
               </div>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -196,8 +237,10 @@ export function PickSheet({
                     abbrev={game.awayAbbrev}
                     logo={game.awayLogo}
                     record={game.awayRecord}
+                    score={final || game.status === "in" ? game.awayScore : null}
                     selected={picked === game.awayAbbrev}
                     locked={locked}
+                    result={awayResult}
                     onClick={() => setTeam(game.id, game.awayAbbrev, locked)}
                   />
                   <span className="text-sm font-medium text-muted">
@@ -208,24 +251,40 @@ export function PickSheet({
                     abbrev={game.homeAbbrev}
                     logo={game.homeLogo}
                     record={game.homeRecord}
+                    score={final || game.status === "in" ? game.homeScore : null}
                     selected={picked === game.homeAbbrev}
                     locked={locked}
+                    result={homeResult}
                     onClick={() => setTeam(game.id, game.homeAbbrev, locked)}
                   />
                 </div>
-                <label className="flex min-w-0 items-center gap-2 text-base sm:w-40">
+                <label className="flex min-w-0 items-center gap-2 text-base sm:w-44">
                   <span className="text-muted">Pts</span>
                   <select
                     disabled={locked}
                     value={row?.confidence === "" ? "" : String(row?.confidence)}
                     onChange={(e) => setConfidence(game.id, e.target.value, locked)}
-                    className="w-full rounded-md border border-line bg-white px-3 py-2.5 text-base disabled:opacity-60"
+                    className={
+                      pickCorrect
+                        ? "w-full rounded-md border-2 border-win bg-white px-3 py-2.5 text-base text-win disabled:cursor-not-allowed"
+                        : pickWrong
+                          ? "w-full rounded-md border-2 border-loss bg-white px-3 py-2.5 text-base text-loss disabled:cursor-not-allowed"
+                          : "w-full rounded-md border border-line bg-white px-3 py-2.5 text-base disabled:cursor-not-allowed disabled:bg-paper-dark disabled:text-muted disabled:opacity-80"
+                    }
                   >
                     <option value="">—</option>
                     {Array.from({ length: max }, (_, i) => max - i).map((n) => (
-                      <option key={n} value={n}>
+                      <option
+                        key={n}
+                        value={n}
+                        disabled={lockedConfidence.has(n) && row?.confidence !== n}
+                      >
                         {n}
-                        {used.has(n) && row?.confidence !== n ? " (used)" : ""}
+                        {lockedConfidence.has(n) && row?.confidence !== n
+                          ? " (locked)"
+                          : used.has(n) && row?.confidence !== n
+                            ? " (used)"
+                            : ""}
                       </option>
                     ))}
                   </select>
@@ -260,28 +319,18 @@ export function PickSheet({
         })}
       </ul>
 
-      {dirty ? <p className="text-base text-gold">Unsaved changes — save or submit before you leave.</p> : null}
+      {dirty ? <p className="text-base text-gold">Unsaved changes — save before you leave.</p> : null}
       {error ? <p className="text-base text-loss">{error}</p> : null}
       {message ? <p className="text-base text-gold-2">{message}</p> : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => persist(false)}
-          className="w-full rounded-md border-2 border-line bg-card px-5 py-3 text-lg font-medium text-forest hover:border-gold disabled:opacity-60 sm:w-auto"
-        >
-          Save draft
-        </button>
-        <button
-          type="button"
-          disabled={pending || !complete}
-          onClick={() => persist(true)}
-          className="w-full rounded-md bg-paper px-5 py-3 text-lg font-medium text-forest hover:bg-paper-dark disabled:opacity-60 sm:w-auto"
-        >
-          {pending ? "Saving…" : "Submit sheet"}
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => persist()}
+        className="w-full rounded-md bg-paper px-5 py-3 text-lg font-medium text-forest hover:bg-paper-dark disabled:opacity-60 sm:w-auto"
+      >
+        {pending ? "Saving…" : "Save picks"}
+      </button>
     </div>
   );
 }
@@ -291,34 +340,51 @@ function TeamButton({
   abbrev,
   logo,
   record,
+  score,
   selected,
   locked,
+  result,
   onClick,
 }: {
   name: string;
   abbrev: string;
   logo: string | null;
   record: string | null;
+  score: number | null;
   selected: boolean;
   locked: boolean;
+  result: "win" | "loss" | null;
   onClick: () => void;
 }) {
+  const tone =
+    result === "win"
+      ? "cursor-not-allowed border-win bg-white/80 ring-2 ring-win"
+      : result === "loss"
+        ? "cursor-not-allowed border-loss bg-white/80 ring-2 ring-loss"
+        : locked && selected
+          ? "cursor-not-allowed border-forest/35 bg-paper-dark ring-1 ring-forest/20"
+          : locked
+            ? "cursor-not-allowed border-line/50 bg-white/50 opacity-55"
+            : selected
+              ? "border-gold bg-gold/15 ring-2 ring-gold"
+              : "border-line bg-white hover:border-forest/40";
+
   return (
     <button
       type="button"
       disabled={locked}
       onClick={onClick}
-      className={`flex min-h-12 min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left transition sm:min-h-16 sm:gap-2.5 sm:px-3 sm:py-2.5 ${
-        selected
-          ? "border-gold bg-gold/15 ring-2 ring-gold"
-          : "border-line bg-white hover:border-forest/40"
-      } disabled:cursor-not-allowed`}
+      className={`flex min-h-12 min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left transition sm:min-h-16 sm:gap-2.5 sm:px-3 sm:py-2.5 ${tone}`}
     >
       <TeamLogo src={logo} abbrev={abbrev} size="sm" />
       <span className="flex min-w-0 flex-col">
         <span className="flex items-baseline gap-1.5 leading-tight">
           <span className="text-sm font-semibold sm:text-base">{abbrev}</span>
-          {record ? <span className="text-xs tabular-nums text-muted sm:text-sm">{record}</span> : null}
+          {score !== null && score !== undefined ? (
+            <span className="text-sm font-semibold tabular-nums sm:text-base">{score}</span>
+          ) : record ? (
+            <span className="text-xs tabular-nums text-muted sm:text-sm">{record}</span>
+          ) : null}
         </span>
         <span className="hidden truncate text-sm text-muted sm:block">{name}</span>
       </span>

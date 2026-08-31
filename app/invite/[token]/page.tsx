@@ -15,7 +15,7 @@ export default async function InvitePage({
   if (!invite) notFound();
 
   const isReset = Boolean(invite.resetsUserId);
-  if (user && (!isReset || user.id !== invite.resetsUserId)) {
+  if (user && !isReset) {
     redirect("/");
   }
 
