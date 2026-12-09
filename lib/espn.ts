@@ -1,5 +1,7 @@
 import { prisma } from "./prisma";
-import type { GameStatus } from "./nfl";
+import { LIVE_SYNC_MIN_MS, weekNeedsLiveRefresh, type GameStatus } from "./nfl";
+
+const IDLE_SYNC_MS = 3 * 60 * 1000;
 
 const SCOREBOARD_PATH = "/apis/site/v2/sports/football/nfl/scoreboard";
 
@@ -204,26 +206,31 @@ export async function syncWeekFromEspn(params?: {
   seasonType?: number;
   force?: boolean;
 }) {
-  const board = await fetchScoreboard(params);
   const now = new Date();
-
-  const existing = await prisma.week.findUnique({
-    where: {
-      seasonYear_weekNumber_seasonType: {
-        seasonYear: board.seasonYear,
-        weekNumber: board.weekNumber,
-        seasonType: board.seasonType,
+  if (params?.year && params?.week && !params.force) {
+    const seasonType = params.seasonType ?? 2;
+    const existing = await prisma.week.findUnique({
+      where: {
+        seasonYear_weekNumber_seasonType: {
+          seasonYear: params.year,
+          weekNumber: params.week,
+          seasonType,
+        },
       },
-    },
-  });
-
-  if (
-    existing?.lastSyncedAt &&
-    !params?.force &&
-    now.getTime() - existing.lastSyncedAt.getTime() < 3 * 60 * 1000
-  ) {
-    return existing;
+      include: { games: { select: { status: true, kickoff: true } } },
+    });
+    const interval = weekNeedsLiveRefresh(existing?.games ?? [])
+      ? LIVE_SYNC_MIN_MS
+      : IDLE_SYNC_MS;
+    if (
+      existing?.lastSyncedAt &&
+      now.getTime() - existing.lastSyncedAt.getTime() < interval
+    ) {
+      return existing;
+    }
   }
+
+  const board = await fetchScoreboard(params);
 
   const week = await prisma.week.upsert({
     where: {

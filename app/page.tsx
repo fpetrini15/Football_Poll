@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser, userCount } from "@/lib/session";
-import { getWeekWithGames } from "@/lib/weeks";
+import { getWeekAndRefresh } from "@/lib/weeks";
 import { weekLabel } from "@/lib/nfl";
 import { prisma } from "@/lib/prisma";
 import { Nav } from "@/components/Nav";
@@ -19,7 +19,7 @@ export default async function HomePage({
   }
 
   const query = await searchParams;
-  const week = await getWeekWithGames(query);
+  const week = await getWeekAndRefresh(query);
   const entry = week
     ? await prisma.entry.findUnique({
         where: { userId_weekId: { userId: user.id, weekId: week.id } },
@@ -44,6 +44,7 @@ export default async function HomePage({
               <p className="text-white/85">No games stored for this week yet.</p>
             ) : (
               <PickSheet
+                key={week.id}
                 weekId={week.id}
                 games={week.games}
                 initialPicks={entry?.picks ?? []}

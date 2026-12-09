@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { Game, Pick } from "@prisma/client";
 import { savePicks, type PickInput } from "@/app/actions/picks";
 import { formatKickoff, isGameLocked } from "@/lib/nfl";
@@ -9,7 +9,14 @@ import { MatchupBadge, MatchupLegend } from "@/components/MatchupBadge";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useUnsavedChanges } from "@/components/UnsavedChanges";
 
-type Draft = Record<string, { teamAbbrev: string; confidence: number | "" }>;
+const AUTOSAVE_MS = 500;
+
+type DraftRow = { teamAbbrev: string; confidence: number | "" };
+type Draft = Record<string, DraftRow>;
+
+function emptyRow(): DraftRow {
+  return { teamAbbrev: "", confidence: "" };
+}
 
 function buildDraft(games: Game[], picks: Pick[]): Draft {
   const draft: Draft = {};
@@ -23,6 +30,10 @@ function buildDraft(games: Game[], picks: Pick[]): Draft {
   return draft;
 }
 
+function sheetSignature(weekId: string, games: Game[]) {
+  return `${weekId}:${[...games.map((game) => game.id)].sort().join(",")}`;
+}
+
 function draftsEqual(left: Draft, right: Draft) {
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
   for (const key of keys) {
@@ -30,6 +41,41 @@ function draftsEqual(left: Draft, right: Draft) {
     if (left[key]?.confidence !== right[key]?.confidence) return false;
   }
   return true;
+}
+
+function picksFromDraft(games: Game[], draft: Draft): PickInput[] {
+  return games.flatMap((game) => {
+    const row = draft[game.id];
+    if (!row?.teamAbbrev || typeof row.confidence !== "number") return [];
+    return [
+      {
+        gameId: game.id,
+        teamAbbrev: row.teamAbbrev,
+        confidence: row.confidence,
+      },
+    ];
+  });
+}
+
+function unfinishedCount(games: Game[], draft: Draft) {
+  return games.filter((game) => {
+    const row = draft[game.id];
+    return !row?.teamAbbrev || typeof row.confidence !== "number";
+  }).length;
+}
+
+function sheetIsReady(
+  games: Game[],
+  draft: Draft,
+  tiebreaker: number | "",
+) {
+  return (
+    unfinishedCount(games, draft) === 0 &&
+    typeof tiebreaker === "number" &&
+    Number.isInteger(tiebreaker) &&
+    tiebreaker >= 0 &&
+    tiebreaker <= 199
+  );
 }
 
 export function PickSheet({
@@ -54,9 +100,33 @@ export function PickSheet({
   );
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [headerOffset, setHeaderOffset] = useState(96);
   const [pending, startTransition] = useTransition();
   const { setDirty } = useUnsavedChanges();
   const dirty = !draftsEqual(draft, saved) || tiebreaker !== savedTiebreaker;
+  const signature = sheetSignature(weekId, games);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
+  const retryRef = useRef(false);
+  const draftRef = useRef(draft);
+  const tiebreakerRef = useRef(tiebreaker);
+  const dirtyRef = useRef(dirty);
+  const persistRef = useRef<(source: "auto" | "manual") => void>(() => {});
+  draftRef.current = draft;
+  tiebreakerRef.current = tiebreaker;
+  dirtyRef.current = dirty;
+
+  useEffect(() => {
+    const next = buildDraft(games, initialPicks);
+    setDraft(next);
+    setSaved(next);
+    setTiebreaker(initialTiebreaker === null ? "" : initialTiebreaker);
+    setSavedTiebreaker(initialTiebreaker === null ? "" : initialTiebreaker);
+    setMessage("");
+    setError("");
+    // Reset when the week or its game list changes — not on every RSC refresh of initialPicks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
 
   useEffect(() => {
     setDirty(dirty);
@@ -65,13 +135,24 @@ export function PickSheet({
   const now = new Date();
   const max = games.length;
 
+  useEffect(() => {
+    const header = document.querySelector("header.field-bar");
+    if (!(header instanceof HTMLElement)) return;
+    const update = () => setHeaderOffset(Math.ceil(header.getBoundingClientRect().height));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   const used = useMemo(() => {
     const set = new Set<number>();
-    for (const row of Object.values(draft)) {
-      if (typeof row.confidence === "number") set.add(row.confidence);
+    for (const game of games) {
+      const value = draft[game.id]?.confidence;
+      if (typeof value === "number") set.add(value);
     }
     return set;
-  }, [draft]);
+  }, [games, draft]);
 
   const lockedConfidence = useMemo(() => {
     const set = new Set<number>();
@@ -86,24 +167,140 @@ export function PickSheet({
   const lastLocked = lastGame
     ? isGameLocked(lastGame.kickoff, lastGame.status, now)
     : false;
-  const tbReady =
-    typeof tiebreaker === "number" &&
-    Number.isInteger(tiebreaker) &&
-    tiebreaker >= 0 &&
-    tiebreaker <= 199;
-  const complete =
-    games.every((game) => {
+  const complete = sheetIsReady(games, draft, tiebreaker);
+  const remaining = useMemo(() => {
+    let needTeam = 0;
+    let needPts = 0;
+    const taken = new Set<number>();
+    for (const game of games) {
       const row = draft[game.id];
-      return row?.teamAbbrev && typeof row.confidence === "number";
-    }) && tbReady;
+      if (!row?.teamAbbrev) needTeam += 1;
+      if (typeof row?.confidence !== "number") needPts += 1;
+      else taken.add(row.confidence);
+    }
+    const unused: number[] = [];
+    for (let n = max; n >= 1; n -= 1) {
+      if (!taken.has(n)) unused.push(n);
+    }
+    return { needTeam, needPts, unused };
+  }, [games, draft, max]);
+  const savable =
+    picksFromDraft(games, draft).length > 0 || typeof tiebreaker === "number";
+  const hasSavedPicks =
+    typeof savedTiebreaker === "number" ||
+    Object.values(saved).some(
+      (row) => row.teamAbbrev && typeof row.confidence === "number",
+    );
+
+  function clearDebounce() {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+  }
+
+  function persist(source: "auto" | "manual") {
+    if (source === "manual") clearDebounce();
+    if (source === "auto" && !dirtyRef.current) return;
+
+    const snapshotDraft = draftRef.current;
+    const snapshotTb = tiebreakerRef.current;
+    const picks = picksFromDraft(games, snapshotDraft);
+    if (picks.length === 0 && typeof snapshotTb !== "number") {
+      retryRef.current = false;
+      if (source === "manual") {
+        setError("Nothing to save yet — each game needs a team and a confidence number.");
+        setMessage("");
+      }
+      return;
+    }
+
+    if (savingRef.current) {
+      retryRef.current = true;
+      return;
+    }
+
+    savingRef.current = true;
+    startTransition(async () => {
+      try {
+        do {
+          retryRef.current = false;
+          const nextDraft = draftRef.current;
+          const nextTb = tiebreakerRef.current;
+          const nextPicks = picksFromDraft(games, nextDraft);
+          if (nextPicks.length === 0 && typeof nextTb !== "number") {
+            break;
+          }
+          const unfinished = unfinishedCount(games, nextDraft);
+          const ready = sheetIsReady(games, nextDraft, nextTb);
+          try {
+            const result = await savePicks(
+              weekId,
+              nextPicks,
+              typeof nextTb === "number" ? nextTb : null,
+            );
+            if (retryRef.current) continue;
+            if ("error" in result) {
+              setError(result.error ?? "Could not save picks.");
+              setMessage("");
+              return;
+            }
+            setError("");
+            setSaved(nextDraft);
+            setSavedTiebreaker(nextTb);
+            setMessage(
+              ready
+                ? "Saved. Your sheet is in."
+                : unfinished > 0
+                  ? `Saved. ${unfinished} game${unfinished === 1 ? "" : "s"} still need a team and a number.`
+                  : "Saved.",
+            );
+          } catch (err) {
+            if (retryRef.current) continue;
+            setError(err instanceof Error ? err.message : "Could not save picks.");
+            setMessage("");
+            return;
+          }
+        } while (retryRef.current);
+      } finally {
+        savingRef.current = false;
+        if (retryRef.current) persistRef.current("auto");
+      }
+    });
+  }
+  persistRef.current = persist;
+
+  useEffect(() => {
+    if (!dirty) return;
+    clearDebounce();
+    debounceRef.current = setTimeout(() => {
+      debounceRef.current = null;
+      persistRef.current("auto");
+    }, AUTOSAVE_MS);
+    return clearDebounce;
+  }, [dirty, draft, tiebreaker]);
+
+  useEffect(() => {
+    function flushIfHidden() {
+      if (dirtyRef.current) persistRef.current("auto");
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") flushIfHidden();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushIfHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", flushIfHidden);
+    };
+  }, []);
 
   function setTeam(gameId: string, teamAbbrev: string, locked: boolean) {
     if (locked) return;
     setDraft((prev) => ({
       ...prev,
-      [gameId]: { ...prev[gameId], teamAbbrev },
+      [gameId]: { ...(prev[gameId] ?? emptyRow()), teamAbbrev },
     }));
-    setMessage("");
     setError("");
   }
 
@@ -111,61 +308,75 @@ export function PickSheet({
     if (locked) return;
     const next = value === "" ? "" : Number(value);
     setDraft((prev) => {
+      const current = prev[gameId] ?? emptyRow();
       const copy = { ...prev };
       if (typeof next === "number") {
-        for (const [id, row] of Object.entries(copy)) {
-          if (id !== gameId && row.confidence === next) {
-            const other = games.find((game) => game.id === id);
-            if (other && isGameLocked(other.kickoff, other.status, now)) {
-              return prev;
-            }
-            copy[id] = { ...row, confidence: prev[gameId].confidence };
+        for (const game of games) {
+          if (game.id === gameId) continue;
+          const row = copy[game.id];
+          if (row?.confidence !== next) continue;
+          if (isGameLocked(game.kickoff, game.status, now)) {
+            return prev;
           }
+          copy[game.id] = { ...row, confidence: "" };
         }
       }
-      copy[gameId] = { ...copy[gameId], confidence: next };
+      copy[gameId] = { ...current, confidence: next };
       return copy;
     });
-    setMessage("");
     setError("");
-  }
-
-  function persist() {
-    const picks: PickInput[] = Object.entries(draft)
-      .filter(([, row]) => row.teamAbbrev && typeof row.confidence === "number")
-      .map(([gameId, row]) => ({
-        gameId,
-        teamAbbrev: row.teamAbbrev,
-        confidence: row.confidence as number,
-      }));
-
-    startTransition(async () => {
-      const result = await savePicks(
-        weekId,
-        picks,
-        typeof tiebreaker === "number" ? tiebreaker : null,
-      );
-      if ("error" in result) {
-        setError(result.error ?? "Could not save picks.");
-        setMessage("");
-      } else {
-        setError("");
-        setSaved(draft);
-        setSavedTiebreaker(tiebreaker);
-        setMessage(complete ? "Picks saved. Your sheet is in." : "Picks saved.");
-      }
-    });
   }
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-base text-white/85">
         Pick a winner, then rank confidence from {max} (your lock) down to 1 (toss-up). Each
-        number can be used once. Games lock at kickoff. On the last game, guess the combined
-        final score (both teams) as a tiebreaker. Save whenever you want — a game counts once
-        its pick is saved and that game locks.
+        number can be used once — if you reuse one, it clears off the other game. Games lock
+        at kickoff. On the last game, guess the combined final score (both teams) as a
+        tiebreaker. Picks save as you go — a game counts once its pick is saved and that game
+        locks.
       </p>
       <MatchupLegend />
+
+      <div
+        className="sticky z-10 -mx-3 mb-1 border-b border-gold/50 bg-forest px-3 py-2 text-paper shadow-md sm:-mx-4 sm:px-4"
+        style={{ top: headerOffset }}
+      >
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm sm:text-base">
+          <span>
+            <span className="font-semibold tabular-nums text-gold-2">{remaining.needTeam}</span>
+            {remaining.needTeam === 1 ? " game" : " games"} to pick
+          </span>
+          <span className="text-paper/35" aria-hidden>
+            ·
+          </span>
+          <span>
+            <span className="font-semibold tabular-nums text-gold-2">{remaining.needPts}</span>
+            {remaining.needPts === 1 ? " number" : " numbers"} left
+          </span>
+          {complete ? (
+            <>
+              <span className="text-paper/35" aria-hidden>
+                ·
+              </span>
+              <span className="text-gold-2">Sheet is in</span>
+            </>
+          ) : remaining.needTeam === 0 && remaining.needPts === 0 ? (
+            <>
+              <span className="text-paper/35" aria-hidden>
+                ·
+              </span>
+              <span>Tiebreaker left</span>
+            </>
+          ) : null}
+        </p>
+        {remaining.unused.length > 0 ? (
+          <p className="mt-1 text-sm tabular-nums leading-snug tracking-wide text-gold-2">
+            <span className="sr-only">Unused confidence numbers: </span>
+            {remaining.unused.join(" · ")}
+          </p>
+        ) : null}
+      </div>
 
       <ul className="flex flex-col gap-3">
         {games.map((game) => {
@@ -306,7 +517,6 @@ export function PickSheet({
                     onChange={(e) => {
                       const raw = e.target.value;
                       setTiebreaker(raw === "" ? "" : Number(raw));
-                      setMessage("");
                       setError("");
                     }}
                     placeholder="e.g. 47"
@@ -319,17 +529,25 @@ export function PickSheet({
         })}
       </ul>
 
-      {dirty ? <p className="text-base text-gold">Unsaved changes — save before you leave.</p> : null}
       {error ? <p className="text-base text-loss">{error}</p> : null}
-      {message ? <p className="text-base text-gold-2">{message}</p> : null}
+      {!error && pending ? <p className="text-base text-gold">Saving…</p> : null}
+      {!error && !pending && dirty && savable ? (
+        <p className="text-base text-gold">Saving shortly…</p>
+      ) : null}
+      {!error && !pending && dirty && !savable ? (
+        <p className="text-base text-gold">Add a confidence number to save this pick.</p>
+      ) : null}
+      {!error && !pending && !dirty && message ? (
+        <p className="text-base text-gold-2">{message}</p>
+      ) : null}
 
       <button
         type="button"
         disabled={pending}
-        onClick={() => persist()}
+        onClick={() => persist("manual")}
         className="w-full rounded-md bg-paper px-5 py-3 text-lg font-medium text-forest hover:bg-paper-dark disabled:opacity-60 sm:w-auto"
       >
-        {pending ? "Saving…" : "Save picks"}
+        {pending ? "Saving…" : dirty ? "Save picks" : hasSavedPicks || complete ? "Saved" : "Save picks"}
       </button>
     </div>
   );
