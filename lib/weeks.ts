@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { weekNeedsLiveRefresh } from "@/lib/nfl";
 import { currentEspnWeek, maybeRefreshWeek, syncWeekFromEspn } from "@/lib/espn";
 
 export type WeekQuery = {
@@ -142,12 +143,6 @@ export async function getWeekWithGames(query: WeekQuery) {
     orderBy: [{ seasonYear: "desc" }, { seasonType: "desc" }, { weekNumber: "desc" }],
     include: weekWithGames,
   });
-}
-
-function weekNeedsLiveRefresh(games: { status: string }[]) {
-  const allPre = games.length === 0 || games.every((game) => game.status === "pre");
-  const allPost = games.length > 0 && games.every((game) => game.status === "post");
-  return !allPre && !allPost;
 }
 
 export async function getWeekAndRefresh(query: WeekQuery) {

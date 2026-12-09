@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { isGameLocked } from "@/lib/nfl";
 import { lastKickoffGame } from "@/lib/scoring";
 
@@ -25,7 +25,10 @@ export async function savePicks(
   picks: PickInput[],
   tiebreaker: number | null = null,
 ) {
-  const user = await requireUser();
+  const user = await getSessionUser();
+  if (!user) {
+    return { error: "You need to sign in first." };
+  }
   const week = await prisma.week.findUnique({
     where: { id: weekId },
     include: { games: true },
@@ -39,9 +42,7 @@ export async function savePicks(
 
   for (const pick of picks) {
     const game = gamesById.get(pick.gameId);
-    if (!game) {
-      return { error: "One of those games is not in this week." };
-    }
+    if (!game) continue;
     const validTeams = [game.homeAbbrev, game.awayAbbrev];
     if (!validTeams.includes(pick.teamAbbrev)) {
       return { error: `Invalid team pick for ${game.awayAbbrev} @ ${game.homeAbbrev}.` };
@@ -106,31 +107,35 @@ export async function savePicks(
     nextTiebreaker = parsed ?? null;
   }
 
-  await prisma.$transaction(async (tx) => {
-    const entry = await tx.entry.upsert({
-      where: { userId_weekId: { userId: user.id, weekId } },
-      create: {
-        userId: user.id,
-        weekId,
-        tiebreaker: nextTiebreaker,
-      },
-      update: {
-        tiebreaker: nextTiebreaker,
-      },
-    });
-
-    await tx.pick.deleteMany({ where: { entryId: entry.id } });
-    if (nextPicks.length > 0) {
-      await tx.pick.createMany({
-        data: nextPicks.map((pick) => ({
-          entryId: entry.id,
-          gameId: pick.gameId,
-          teamAbbrev: pick.teamAbbrev,
-          confidence: pick.confidence,
-        })),
+  try {
+    await prisma.$transaction(async (tx) => {
+      const entry = await tx.entry.upsert({
+        where: { userId_weekId: { userId: user.id, weekId } },
+        create: {
+          userId: user.id,
+          weekId,
+          tiebreaker: nextTiebreaker,
+        },
+        update: {
+          tiebreaker: nextTiebreaker,
+        },
       });
-    }
-  });
+
+      await tx.pick.deleteMany({ where: { entryId: entry.id } });
+      if (nextPicks.length > 0) {
+        await tx.pick.createMany({
+          data: nextPicks.map((pick) => ({
+            entryId: entry.id,
+            gameId: pick.gameId,
+            teamAbbrev: pick.teamAbbrev,
+            confidence: pick.confidence,
+          })),
+        });
+      }
+    });
+  } catch {
+    return { error: "Could not save picks. Try again." };
+  }
 
   revalidatePath("/");
   revalidatePath("/results");

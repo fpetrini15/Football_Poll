@@ -138,15 +138,20 @@ function GameResultCard({
 
   return (
     <article className="ticket-card rounded-xl border border-line border-l-4 border-l-forest bg-card p-3 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <h3 className="min-w-0 flex-1 text-lg font-medium">
+      <div className="mb-4 flex flex-col gap-2">
+        <span className="text-sm text-muted">
+          {formatKickoff(game.kickoff)}
+          {game.status === "in" ? " · Live" : game.status === "post" ? " · Final" : ""}
+          {combinedScore !== null ? ` · Combined ${combinedScore}` : ""}
+        </span>
+        <h3 className="min-w-0 text-lg font-medium">
           <span className="sr-only">
             {game.awayAbbrev}
             {hasScore ? ` ${game.awayScore}` : ""} {vs} {game.homeAbbrev}
             {hasScore ? ` ${game.homeScore}` : ""}
             {game.status === "post" && !game.winnerAbbrev ? " Tie" : ""}
           </span>
-          <span className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-3">
+          <span className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3">
             <ResultTeam
               align="away"
               abbrev={game.awayAbbrev}
@@ -156,7 +161,9 @@ function GameResultCard({
               score={game.awayScore}
               won={awayWon}
             />
-            <span className="px-1 text-sm font-medium text-muted">{vs}</span>
+            <span className="hidden px-1 text-center text-sm font-medium text-muted sm:block">
+              {vs}
+            </span>
             <ResultTeam
               align="home"
               abbrev={game.homeAbbrev}
@@ -181,11 +188,6 @@ function GameResultCard({
             ) : null}
           </span>
         </h3>
-        <span className="text-sm text-muted">
-          {formatKickoff(game.kickoff)}
-            {game.status === "in" ? " · Live" : game.status === "post" ? " · Final" : ""}
-            {combinedScore !== null ? ` · Combined ${combinedScore}` : ""}
-        </span>
       </div>
       {!locked ? (
         <p className="text-base text-muted">Picks stay hidden until kickoff.</p>
@@ -202,17 +204,19 @@ function GameResultCard({
                   entry.userId === currentUserId ? "bg-gold/10" : ""
                 }`}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 max-w-[7.5rem] truncate font-medium sm:max-w-[10rem]">
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-medium">
                     {entry.user.name}
                   </span>
-                  <TeamLogo
-                    src={pickedHome ? game.homeLogo : game.awayLogo}
-                    abbrev={pick.teamAbbrev}
-                    size="sm"
-                  />
-                  <span className="text-muted">
-                    {pick.teamAbbrev} · {pick.confidence}
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <TeamLogo
+                      src={pickedHome ? game.homeLogo : game.awayLogo}
+                      abbrev={pick.teamAbbrev}
+                      size="sm"
+                    />
+                    <span className="text-muted">
+                      {pick.teamAbbrev} · {pick.confidence}
+                    </span>
                   </span>
                 </span>
                 <span
@@ -257,19 +261,18 @@ function ResultTeam({
   won: boolean;
 }) {
   const faded = score !== null && !won;
-  const identity = (
-    <>
-      <TeamLogo src={logo} abbrev={abbrev} size="md" />
-      <span className={`min-w-0 ${align === "away" ? "text-right" : "text-left"}`}>
-        <span className="block text-sm font-semibold leading-tight sm:text-base">{abbrev}</span>
-        <span className="hidden truncate text-sm text-muted sm:block">{record ?? name}</span>
-      </span>
-    </>
+  const markSm = <TeamLogo src={logo} abbrev={abbrev} size="sm" />;
+  const markMd = <TeamLogo src={logo} abbrev={abbrev} size="md" />;
+  const label = (
+    <span className="min-w-0">
+      <span className="block text-sm font-semibold leading-tight sm:text-base">{abbrev}</span>
+      <span className="hidden truncate text-sm text-muted sm:block">{record ?? name}</span>
+    </span>
   );
   const points =
     score !== null ? (
       <span
-        className={`w-8 text-center text-2xl font-semibold tabular-nums leading-none sm:w-10 sm:text-3xl ${
+        className={`w-8 shrink-0 text-center text-2xl font-semibold tabular-nums leading-none sm:w-10 sm:text-3xl ${
           faded ? "text-muted" : "text-forest"
         }`}
       >
@@ -278,22 +281,31 @@ function ResultTeam({
     ) : null;
 
   return (
-    <span
-      className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${
-        align === "away" ? "justify-end" : "justify-start"
-      }`}
-    >
-      {align === "away" ? (
-        <>
-          {identity}
-          {points}
-        </>
-      ) : (
-        <>
-          {points}
-          {identity}
-        </>
-      )}
+    <span className="min-w-0">
+      <span className="flex min-w-0 items-center gap-2 sm:hidden">
+        {markSm}
+        {label}
+        {points ? <span className="ml-auto">{points}</span> : null}
+      </span>
+      <span
+        className={`hidden min-w-0 items-center gap-2 overflow-hidden sm:flex ${
+          align === "away" ? "justify-end" : "justify-start"
+        }`}
+      >
+        {align === "away" ? (
+          <>
+            {markMd}
+            {label}
+            {points}
+          </>
+        ) : (
+          <>
+            {points}
+            {markMd}
+            {label}
+          </>
+        )}
+      </span>
     </span>
   );
 }

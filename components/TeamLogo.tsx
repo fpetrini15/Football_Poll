@@ -33,7 +33,7 @@ export function TeamLogo({
       alt=""
       width={dim.px}
       height={dim.px}
-      className={`shrink-0 object-contain ${dim.className}`}
+      className={`shrink-0 overflow-hidden object-contain ${dim.className}`}
     />
   );
 }

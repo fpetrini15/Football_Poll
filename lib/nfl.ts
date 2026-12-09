@@ -10,6 +10,23 @@ export function isGameLocked(kickoff: Date | string, status: string, now = new D
   return status !== "pre" || asDate(kickoff).getTime() <= now.getTime();
 }
 
+export const LIVE_SYNC_MIN_MS = 2 * 60 * 1000;
+const KICKOFF_SOON_MS = 15 * 60 * 1000;
+
+export function weekNeedsLiveRefresh(
+  games: { status: string; kickoff: Date | string }[],
+  now = new Date(),
+) {
+  if (games.length === 0) return false;
+  if (games.every((game) => game.status === "post")) return false;
+  const soon = now.getTime() + KICKOFF_SOON_MS;
+  return games.some((game) => {
+    if (game.status === "in") return true;
+    if (game.status === "post") return false;
+    return asDate(game.kickoff).getTime() <= soon;
+  });
+}
+
 export function formatKickoff(date: Date | string) {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: NFL_TZ,

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { seasonPointPath, seasonStandings } from "@/lib/scoring";
-import { listSeasonYears, parseWeekQuery, resolveSeasonYear } from "@/lib/weeks";
+import { getWeekAndRefresh, listSeasonYears, parseWeekQuery, resolveSeasonYear } from "@/lib/weeks";
 import { Nav } from "@/components/Nav";
 import { SeasonPicker } from "@/components/SeasonPicker";
 import { StandingsChart } from "@/components/StandingsChart";
@@ -20,6 +20,7 @@ export default async function StandingsPage({
   const requested = parseWeekQuery(query).year;
   const year = await resolveSeasonYear(requested);
   const years = await listSeasonYears(year);
+  await getWeekAndRefresh({});
 
   const [users, weeks] = await Promise.all([
     prisma.user.findMany({ orderBy: { name: "asc" } }),

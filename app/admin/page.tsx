@@ -79,7 +79,8 @@ export default async function AdminPage() {
         <div>
           <h1 className="font-serif text-2xl text-white sm:text-3xl">Commissioner</h1>
           <p className="mt-1 text-base text-white/85">
-            Invite people, load the week’s games, and refresh scores after kickoff.
+            Invite people and load the week’s games. Scores update on their own on game
+            day; you can still force a refresh here.
           </p>
         </div>
 
